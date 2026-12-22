@@ -3,7 +3,7 @@
 import { CommandTag, type Command } from '@asys/domain';
 import { Schema } from 'effect';
 import { ActiveHoursSchema } from './entities';
-import { PaletteSchema, PrivacySchema, TaskStatusSchema } from './enums';
+import { ImportanceSchema, PaletteSchema, PrivacySchema, TaskStatusSchema } from './enums';
 import { DateSpecSchema, TextSchema, UuidSchema } from './primitives';
 
 /*
@@ -27,7 +27,7 @@ export const TaskPatchSchema = Schema.Struct({
   availableFrom: Schema.optionalKey(Schema.NullOr(DateSpecSchema)),
   due: Schema.optionalKey(Schema.NullOr(DateSpecSchema)),
   estimateMinutes: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
-  important: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  importance: Schema.optionalKey(Schema.NullOr(ImportanceSchema)),
 }).annotate({ identifier: 'TaskPatch' });
 
 export const AreaPatchSchema = Schema.Struct({
@@ -54,7 +54,7 @@ export const CommandSchema = Schema.Union([
   command(CommandTag.TriageTask, {
     idempotencyKey: UuidSchema,
     taskId: UuidSchema,
-    important: Schema.Boolean,
+    importance: ImportanceSchema,
     estimateMinutes: Schema.Finite,
     areaId: Schema.optionalKey(Schema.NullOr(UuidSchema)),
     title: Schema.optionalKey(TextSchema),

@@ -10,9 +10,9 @@ import { buildSavePatch, committedOf, draftOf, type TaskDraft } from '../../core
  * change from another device during the Undo window makes it NotApplicable instead of being overwritten.
  */
 export const triageCommand = (task: Task, draft: TaskDraft): TriageTask | null => {
-  const { important, estimateMinutes } = draft;
+  const { importance, estimateMinutes } = draft;
 
-  if (important === null || estimateMinutes === null) {
+  if (importance === null || estimateMinutes === null) {
     return null;
   }
 
@@ -21,7 +21,7 @@ export const triageCommand = (task: Task, draft: TaskDraft): TriageTask | null =
   return {
     _tag: CommandTag.TriageTask,
     taskId: task.id,
-    important,
+    importance,
     estimateMinutes,
     expect: { status: TaskStatus.Open, version: task.version },
     ...(patch.areaId === undefined ? {} : { areaId: patch.areaId }),

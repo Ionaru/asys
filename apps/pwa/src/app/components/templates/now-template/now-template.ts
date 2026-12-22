@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Quadrant } from '@asys/domain';
+import type { Importance } from '@asys/domain';
 
 import { Button, ButtonVariant } from '../../atoms/button/button';
 import { IconName } from '../../atoms/icon/icon';
@@ -33,10 +33,8 @@ export interface NowCard {
   readonly title: string;
   /** The reason line. */
   readonly reason: string;
-  readonly quadrant: Quadrant;
+  readonly importance: Importance;
   readonly overdue: boolean;
-  /** The Due fact that opens an Overdue reason, or null. */
-  readonly dueFact: string | null;
   /** The Estimate as text, empty when there is none. */
   readonly estimate: string;
   /** The name of the Task's Area, or null. */
@@ -56,7 +54,7 @@ export interface NowRow {
   readonly id: string;
   readonly title: string;
   readonly reason: string;
-  readonly quadrant: Quadrant;
+  readonly importance: Importance;
   readonly overdue: boolean;
   readonly estimate: string;
   readonly morph: boolean;

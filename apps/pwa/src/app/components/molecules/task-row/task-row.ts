@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { Component, input, ViewEncapsulation } from '@angular/core';
-import { Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
-import { QuadrantLabel } from '../../atoms/quadrant-label/quadrant-label';
+import { ImportanceLabel } from '../../atoms/importance-label/importance-label';
 import { StatusBadge, StatusBadgeStatus } from '../../atoms/status-badge/status-badge';
 
 /** The kind of row a picker list shows. */
@@ -13,12 +13,12 @@ export enum TaskRowVariant {
 }
 
 /**
- * A row of the picker list: the Task title, why it is there (led by a compact quadrant glyph) and its estimate.
+ * A row of the picker list: the Task title, why it is there (led by a compact Importance glyph) and its estimate.
  * Used as a link.
  */
 @Component({
   selector: 'a[asys-task-row]',
-  imports: [QuadrantLabel, StatusBadge],
+  imports: [ImportanceLabel, StatusBadge],
   encapsulation: ViewEncapsulation.None,
   host: {
     class: 'asys-task-row',
@@ -35,8 +35,8 @@ export enum TaskRowVariant {
         ><ng-content
       /></span>
       <span class="asys-task-row__reason">
-        @if (quadrant(); as q) {
-          <asys-quadrant-label [quadrant]="q" [compact]="true" />
+        @if (importance(); as level) {
+          <asys-importance-label [importance]="level" [compact]="true" />
         }
         @if (overdue()) {
           <asys-status-badge [status]="Statuses.Overdue" />
@@ -59,7 +59,7 @@ export class TaskRow {
 
   readonly estimate = input.required<string>();
 
-  readonly quadrant = input<Quadrant | undefined>();
+  readonly importance = input<Importance | undefined>();
 
   readonly taskId = input<string | null>(null);
 

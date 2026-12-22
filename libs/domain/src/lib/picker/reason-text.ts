@@ -11,27 +11,7 @@ import {
 import { formatClockOn } from '../time/display';
 import type { Reason } from './reason-types';
 
-const factOn = (task: Task, reason: Reason, today: () => LocalDate, timeZone: TimeZone): string => {
-  if (reason.overdue && task.due !== null) {
-    return `Due ${formatDateSpec(task.due, today())}`;
-  }
-  if (reason.latestStart !== null) {
-    return `Latest start ${formatClockOn(reason.latestStart, today, timeZone)}`;
-  }
-  return 'No Due';
-};
-
-/** The fact of a ranked Task's reason line, on its own: 'Due yesterday 17:00' when Overdue with a Due, else 'Latest start 14:30', else 'No Due'. */
-export const reasonFact = (
-  task: Task,
-  reason: Reason,
-  now: Instant,
-  timeZone: TimeZone,
-): string => {
-  return factOn(task, reason, () => toLocalDateTime(now, timeZone).date, timeZone);
-};
-
-/** The one-line reason a ranked Task is where it is: one fact, then 'important' when it is. */
+/** The one-line reason a ranked Task is where it is: 'Due yesterday 17:00' when Overdue with a Due, else 'Latest start 14:30', else 'No Due'. */
 export const reasonText = (
   task: Task,
   reason: Reason,
@@ -48,6 +28,11 @@ export const reasonTextOn = (
   today: () => LocalDate,
   timeZone: TimeZone,
 ): string => {
-  const fact = factOn(task, reason, today, timeZone);
-  return task.important === true ? `${fact} · important` : fact;
+  if (reason.overdue && task.due !== null) {
+    return `Due ${formatDateSpec(task.due, today())}`;
+  }
+  if (reason.latestStart !== null) {
+    return `Latest start ${formatClockOn(reason.latestStart, today, timeZone)}`;
+  }
+  return 'No Due';
 };

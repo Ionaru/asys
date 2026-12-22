@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {
   CommandTag,
+  Importance,
   inboxCount,
   isBlocked,
   TaskKind,
@@ -27,7 +28,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -57,7 +58,7 @@ const holdOf = (taskId: string, key = `hold-${taskId}`): Hold => ({
 const triage = (taskId: string, overrides: Partial<TriageTask> = {}): TriageTask => ({
   _tag: CommandTag.TriageTask,
   taskId,
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 15,
   expect: { status: TaskStatus.Open },
   ...overrides,
@@ -139,8 +140,8 @@ describe('applyHolds', () => {
 
   it('drops the Inbox count by 1 when an Inbox Task is held', () => {
     const synced = domainState([
-      task({ id: 'A', title: 'A', important: null }),
-      task({ id: 'B', title: 'B', important: null }),
+      task({ id: 'A', title: 'A', importance: null }),
+      task({ id: 'B', title: 'B', importance: null }),
     ]);
 
     const result = applyHolds(synced, [holdOf('A')]);
@@ -177,33 +178,36 @@ describe('isStillHeld', () => {
 });
 
 describe('applyHolds with a Triage hold', () => {
-  it('sets Important and the Estimate on a Task in the Inbox, so the Inbox count drops', () => {
+  it('sets the Importance and the Estimate on a Task in the Inbox, so the Inbox count drops', () => {
     const synced = domainState([
-      task({ id: 'A', title: 'A', important: null, estimateMinutes: null }),
-      task({ id: 'B', title: 'B', important: null }),
+      task({ id: 'A', title: 'A', importance: null, estimateMinutes: null }),
+      task({ id: 'B', title: 'B', importance: null }),
     ]);
 
     const result = applyHolds(synced, [triageHold('A')]);
 
-    expect(taskOf(result, 'A')).toMatchObject({ important: true, estimateMinutes: 15 });
+    expect(taskOf(result, 'A')).toMatchObject({
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+    });
     expect(inboxCount(synced)).toBe(2);
     expect(inboxCount(result)).toBe(1);
   });
 
   it('skips the hold when the Task is no longer in the Inbox, so it keeps what was set elsewhere', () => {
     const synced = domainState([
-      task({ id: 'A', title: 'A', important: false, estimateMinutes: 60 }),
+      task({ id: 'A', title: 'A', importance: Importance.Low, estimateMinutes: 60 }),
     ]);
 
     const result = applyHolds(synced, [triageHold('A')]);
 
     expect(result).toBe(synced);
-    expect(taskOf(result, 'A')).toMatchObject({ important: false, estimateMinutes: 60 });
+    expect(taskOf(result, 'A')).toMatchObject({ importance: Importance.Low, estimateMinutes: 60 });
   });
 
   it('skips the hold when the Task is missing or not Open, and returns synced itself', () => {
     const closed = domainState([
-      task({ id: 'A', title: 'A', important: null, status: TaskStatus.Done, closedAt: AT }),
+      task({ id: 'A', title: 'A', importance: null, status: TaskStatus.Done, closedAt: AT }),
     ]);
 
     expect(applyHolds(closed, [triageHold('A'), triageHold('missing')])).toBe(closed);
@@ -211,14 +215,14 @@ describe('applyHolds with a Triage hold', () => {
 
   it('applies a Triage hold after a Drop hold of another Task, in order', () => {
     const synced = domainState([
-      task({ id: 'A', title: 'A', important: null }),
-      task({ id: 'B', title: 'B', important: null }),
+      task({ id: 'A', title: 'A', importance: null }),
+      task({ id: 'B', title: 'B', importance: null }),
     ]);
 
     const result = applyHolds(synced, [dropHold('A'), triageHold('B')]);
 
     expect(idsOf(result)).toEqual(['B']);
-    expect(taskOf(result, 'B')).toMatchObject({ important: true });
+    expect(taskOf(result, 'B')).toMatchObject({ importance: Importance.Normal });
     expect(inboxCount(result)).toBe(0);
   });
 });
@@ -226,7 +230,7 @@ describe('applyHolds with a Triage hold', () => {
 describe('applyHolds with a Drop hold', () => {
   it('removes a held Open Task', () => {
     const synced = domainState([
-      task({ id: 'A', title: 'A', important: null }),
+      task({ id: 'A', title: 'A', importance: null }),
       task({ id: 'B', title: 'B' }),
     ]);
 
@@ -247,7 +251,7 @@ describe('applyHolds with a Drop hold', () => {
 
 describe('isStillHeld with a Triage or Drop hold', () => {
   it('is true for a Triage while the synced Task is in the Inbox', () => {
-    const synced = domainState([task({ id: 'A', title: 'A', important: null })]);
+    const synced = domainState([task({ id: 'A', title: 'A', importance: null })]);
 
     expect(isStillHeld(synced, triageHold('A'))).toBe(true);
   });
@@ -257,7 +261,7 @@ describe('isStillHeld with a Triage or Drop hold', () => {
     expect(
       isStillHeld(
         domainState([
-          task({ id: 'A', title: 'A', important: null, status: TaskStatus.Done, closedAt: AT }),
+          task({ id: 'A', title: 'A', importance: null, status: TaskStatus.Done, closedAt: AT }),
         ]),
         triageHold('A'),
       ),
@@ -266,7 +270,7 @@ describe('isStillHeld with a Triage or Drop hold', () => {
   });
 
   it('is true for a Triage that expects the synced version, and false once the Task has another one', () => {
-    const synced = domainState([task({ id: 'A', title: 'A', important: null, version: 2 })]);
+    const synced = domainState([task({ id: 'A', title: 'A', importance: null, version: 2 })]);
     const expecting = (version: number): Hold => ({
       ...triageHold('A'),
       command: triage('A', { expect: { status: TaskStatus.Open, version } }),
@@ -277,7 +281,7 @@ describe('isStillHeld with a Triage or Drop hold', () => {
   });
 
   it('applies a Triage that expects the synced version, and leaves the state synced itself for another version', () => {
-    const synced = domainState([task({ id: 'A', title: 'A', important: null, version: 3 })]);
+    const synced = domainState([task({ id: 'A', title: 'A', importance: null, version: 3 })]);
     const expecting = (version: number): Hold => ({
       ...triageHold('A'),
       command: triage('A', { expect: { status: TaskStatus.Open, version } }),
@@ -288,7 +292,7 @@ describe('isStillHeld with a Triage or Drop hold', () => {
   });
 
   it('applies and keeps a Triage without an expected version at any version while its Task is in the Inbox', () => {
-    const synced = domainState([task({ id: 'A', title: 'A', important: null, version: 7 })]);
+    const synced = domainState([task({ id: 'A', title: 'A', importance: null, version: 7 })]);
 
     expect(isStillHeld(synced, triageHold('A'))).toBe(true);
     expect(inboxCount(applyHolds(synced, [triageHold('A')]))).toBe(0);

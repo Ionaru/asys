@@ -12,9 +12,9 @@ import { provideRouter } from '@angular/router';
 import {
   CommandTag,
   currentArea,
+  Importance,
   IsoWeekday,
   pick,
-  reasonFact,
   RejectedReason,
   TaskKind,
   TaskStatus,
@@ -66,7 +66,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -85,13 +85,13 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   ...extra,
 });
 
-// Overdue and important, so it ranks first.
+// Overdue, so it ranks first.
 const INVOICE = task({
   id: 'invoice',
   title: 'Pay the invoice',
   due: { date: '2026-10-01' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 1,
 });
 
@@ -99,7 +99,7 @@ const DENTIST = task({
   id: 'dentist',
   title: 'Call the dentist',
   estimateMinutes: 20,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 2,
 });
 
@@ -107,7 +107,7 @@ const PLANTS = task({
   id: 'plants',
   title: 'Water the plants',
   estimateMinutes: 1,
-  important: false,
+  importance: Importance.Low,
   createdAt: 3,
 });
 
@@ -703,7 +703,7 @@ describe('Now', () => {
   });
 
   describe('the top pick', () => {
-    it('shows the first ranked Task with its reason from the domain, chip, estimate and badge', async () => {
+    it('shows the first ranked Task with its reason from the domain, level, estimate and badge', async () => {
       const { topPick, topTitle, topFacts, now, text } = await setup();
       const first = must(now().ranked[0]);
 
@@ -712,10 +712,9 @@ describe('Now', () => {
       expect(text(must(must(topPick()).querySelector('.asys-top-pick__reason')))).toBe(
         first.reasonText,
       );
-      expect(first.reasonText).toContain('Due');
-      expect(first.reasonText).toContain('important');
-      expect(text(must(must(topPick()).querySelector('li.asys-quadrant'))).toLowerCase()).toBe(
-        `quadrant: ${first.reason.quadrant}`,
+      expect(first.reasonText).toBe('Due Thu 1 Oct');
+      expect(text(must(must(topPick()).querySelector('li.asys-importance')))).toBe(
+        'Importance: Normal',
       );
       expect(must(topFacts()[0]).querySelector('.asys-num')?.textContent?.trim()).toBe('30 min');
       expect(
@@ -789,18 +788,38 @@ describe('Now', () => {
 
       const kinds = (facts: HTMLElement[]): string[] =>
         facts.map((li) =>
-          li.matches('.asys-quadrant')
-            ? 'quadrant'
+          li.matches('.asys-importance')
+            ? 'importance'
             : (li.querySelector('svg[data-icon]')?.getAttribute('data-icon') ?? ''),
         );
 
-      it('is the name of the Area of the Task, between the Estimate and the quadrant', async () => {
+      it('is the name of the Area of the Task, between the Estimate and the Importance', async () => {
         const { topFacts, text } = await setup({ state: withArea('home', HOME) });
         const fact = must(topFacts()[1]);
 
-        expect(kinds(topFacts())).toEqual(['stopwatch', 'folder', 'quadrant']);
+        expect(kinds(topFacts())).toEqual(['stopwatch', 'folder', 'importance']);
         expect(text(must(fact.querySelector('.asys-visually-hidden')))).toBe('Area:');
         expect(visibleText(fact)).toBe('Home');
+      });
+
+      it.each([
+        [Importance.High, 'Importance: High'],
+        [Importance.Normal, 'Importance: Normal'],
+        [Importance.Low, 'Importance: Low'],
+      ])('comes before the level %s, the last fact', async (importance, words) => {
+        const { topFacts, text } = await setup({
+          state: domainState(
+            [task({ id: 'tap', title: 'Fix the tap', areaId: 'home', importance })],
+            {
+              areas: [HOME],
+            },
+          ),
+        });
+
+        expect(topFacts()).toHaveLength(3);
+        expect(must(topFacts()[0]).querySelector('.asys-num')?.textContent?.trim()).toBe('30 min');
+        expect(visibleText(must(topFacts()[1]))).toBe('Home');
+        expect(text(must(topFacts()[2]))).toBe(words);
       });
 
       it('is picked by id among the Areas', async () => {
@@ -816,14 +835,14 @@ describe('Now', () => {
       it('is absent for a Task without an Area', async () => {
         const { topFacts } = await setup({ state: withArea(null, HOME) });
 
-        expect(kinds(topFacts())).toEqual(['stopwatch', 'quadrant']);
+        expect(kinds(topFacts())).toEqual(['stopwatch', 'importance']);
       });
 
       it('is absent when no listed Area has the id of the Task', async () => {
         const { topTitle, topFacts } = await setup({ state: withArea('gone', HOME) });
 
         expect(topTitle().textContent?.trim()).toBe('Fix the tap');
-        expect(kinds(topFacts())).toEqual(['stopwatch', 'quadrant']);
+        expect(kinds(topFacts())).toEqual(['stopwatch', 'importance']);
       });
 
       it('follows the store when the Area is renamed', async () => {
@@ -837,22 +856,19 @@ describe('Now', () => {
       });
     });
 
-    describe('the Due fact', () => {
+    describe('the reason of an Overdue Task', () => {
       const dangerOf = (topPick: () => HTMLElement | null): HTMLElement[] =>
         Array.from(must(topPick()).querySelectorAll('.asys-top-pick__reason .asys-danger-text'));
 
-      it('is drawn in danger for an Overdue Task, the reason text staying whole', async () => {
+      it('is drawn in danger as a whole', async () => {
         const { topPick, now, text } = await setup();
         const first = must(now().ranked[0]);
-        const fact = reasonFact(first.task, first.reason, T0, ZONE);
         const reason = must(must(topPick()).querySelector('.asys-top-pick__reason'));
 
         expect(first.reason.overdue).toBe(true);
-        expect(fact).toContain('Due');
-        expect(first.reasonText.startsWith(fact)).toBe(true);
         expect(dangerOf(topPick)).toHaveLength(1);
-        expect(dangerOf(topPick)[0]?.textContent).toBe(fact);
-        expect(text(reason)).toBe(first.reasonText);
+        expect(text(must(dangerOf(topPick)[0]))).toBe('Due Thu 1 Oct');
+        expect(text(reason)).toBe('Due Thu 1 Oct');
       });
 
       it('is not drawn for a Task that is not overdue', async () => {
@@ -866,20 +882,26 @@ describe('Now', () => {
         );
       });
 
-      it('follows the clock: a Task becoming overdue takes the danger fact', async () => {
-        const steady = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+      it('follows the clock: a Task becoming overdue has its reason drawn in danger', async () => {
+        const steady = task({
+          id: 'steady',
+          title: 'Steady one',
+          due: { date: '2026-10-04', time: '18:00' },
+          createdAt: 1,
+        });
         const early = task({
           id: 'early',
           title: 'Early bird',
-          important: false,
+          importance: Importance.Low,
           due: { date: '2026-10-04', time: '10:15' },
           estimateMinutes: 20,
           createdAt: 2,
         });
-        const { topPick, clockNow, now, settle } = await setup({
+        const { topPick, topTitle, clockNow, now, text, settle } = await setup({
           state: domainState([steady, early]),
         });
 
+        expect(topTitle().textContent?.trim()).toBe('Steady one');
         expect(dangerOf(topPick)).toEqual([]);
 
         clockNow.set(T0 + 16 * MINUTE);
@@ -889,9 +911,7 @@ describe('Now', () => {
 
         expect(first.task.id).toBe('early');
         expect(dangerOf(topPick)).toHaveLength(1);
-        expect(dangerOf(topPick)[0]?.textContent).toBe(
-          reasonFact(first.task, first.reason, T0 + 16 * MINUTE, ZONE),
-        );
+        expect(text(must(dangerOf(topPick)[0]))).toBe(first.reasonText);
       });
     });
   });
@@ -962,7 +982,7 @@ describe('Now', () => {
 
     it('links to the Inbox for one Task that waits for Triage', async () => {
       const { root } = await setup({
-        state: domainState([task({ id: 'x', title: 'X', important: null })]),
+        state: domainState([task({ id: 'x', title: 'X', importance: null })]),
       });
       const link = must(root().querySelector('p.now__text a'));
 
@@ -973,7 +993,7 @@ describe('Now', () => {
     it('links to the Inbox for several Tasks that wait for Triage', async () => {
       const { root } = await setup({
         state: domainState([
-          task({ id: 'x', title: 'X', important: null }),
+          task({ id: 'x', title: 'X', importance: null }),
           task({ id: 'y', title: 'Y', estimateMinutes: null, createdAt: 2 }),
         ]),
       });
@@ -1024,11 +1044,11 @@ describe('Now', () => {
       ).toEqual(['Call the dentist', 'Water the plants']);
     });
 
-    it('show the reason from the domain, the estimate and a compact quadrant chip in the reason', async () => {
+    it('show the reason from the domain, the estimate and a compact Importance label first in the reason', async () => {
       const { rows, now } = await setup();
       const [dentist, plants] = now().ranked.slice(1);
-      const chipOf = (row: HTMLAnchorElement | undefined): Element | null | undefined =>
-        row?.querySelector('.asys-task-row__reason asys-quadrant-label');
+      const labelOf = (row: HTMLAnchorElement | undefined): Element | null | undefined =>
+        row?.querySelector('.asys-task-row__reason asys-importance-label');
 
       expect(
         must(rows()[0]).querySelector('.asys-task-row__reason-text')?.textContent?.trim(),
@@ -1042,19 +1062,60 @@ describe('Now', () => {
       expect(must(rows()[1]).querySelector('.asys-task-row__estimate')?.textContent?.trim()).toBe(
         '1 min',
       );
-      expect(chipOf(rows()[0])?.textContent?.replace(/\s+/g, ' ').trim().toLowerCase()).toBe(
-        `quadrant: ${must(dentist).reason.quadrant}.`,
+      expect(labelOf(rows()[0])?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Importance: Normal.',
       );
-      expect(chipOf(rows()[1])?.textContent?.replace(/\s+/g, ' ').trim().toLowerCase()).toBe(
-        `quadrant: ${must(plants).reason.quadrant}.`,
-      );
-      expect(must(dentist).reason.quadrant).not.toBe(must(plants).reason.quadrant);
-      expect(rows().every((a) => chipOf(a)?.classList.contains('asys-quadrant--compact'))).toBe(
+      expect(labelOf(rows()[1])?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Importance: Low.');
+      expect(
+        rows().every(
+          (a) => a.querySelector('.asys-task-row__reason')?.firstElementChild === labelOf(a),
+        ),
+      ).toBe(true);
+      expect(rows().every((a) => labelOf(a)?.classList.contains('asys-importance--compact'))).toBe(
         true,
       );
       expect(
-        rows().some((a) => a.querySelector('.asys-task-row__side asys-quadrant-label') !== null),
+        rows().some((a) => a.querySelector('.asys-task-row__side asys-importance-label') !== null),
       ).toBe(false);
+    });
+
+    it('read Low for an urgent Low Task and one that is not, whatever its Due becomes', async () => {
+      const urgent = task({
+        id: 'urgent',
+        title: 'Urgent one',
+        due: { date: '2026-10-01' },
+        importance: Importance.Low,
+        createdAt: 1,
+      });
+      const calm = task({
+        id: 'calm',
+        title: 'Calm one',
+        importance: Importance.Low,
+        createdAt: 2,
+      });
+      const { state, topPick, rows, settle, text } = await setup({
+        state: domainState([urgent, calm]),
+      });
+      const topLevel = (): string => text(must(must(topPick()).querySelector('.asys-importance')));
+      const rowLevels = (): (string | undefined)[] =>
+        rows().map((a) =>
+          a.querySelector('asys-importance-label')?.textContent?.replace(/\s+/g, ' ').trim(),
+        );
+
+      expect(topLevel()).toBe('Importance: Low');
+      expect(rowLevels()).toEqual(['Importance: Low.']);
+
+      state.set(domainState([urgent, { ...calm, due: { date: '2026-10-02' }, version: 2 }]));
+      await settle();
+
+      expect(topLevel()).toBe('Importance: Low');
+      expect(rowLevels()).toEqual(['Importance: Low.']);
+
+      state.set(domainState([{ ...urgent, due: null, version: 2 }, calm]));
+      await settle();
+
+      expect(topLevel()).toBe('Importance: Low');
+      expect(rowLevels()).toEqual(['Importance: Low.']);
     });
 
     it('show an Overdue badge only for overdue Tasks', async () => {
@@ -1093,13 +1154,21 @@ describe('Now', () => {
       const early = task({
         id: 'early',
         title: 'Early bird',
-        important: false,
+        importance: Importance.Low,
         due: { date: '2026-10-04', time: '10:15' },
         estimateMinutes: 20,
         createdAt: 2,
       });
       const { topTitle, clockNow, settle } = await setup({
-        state: domainState([task({ id: 'steady', title: 'Steady one', createdAt: 1 }), early]),
+        state: domainState([
+          task({
+            id: 'steady',
+            title: 'Steady one',
+            due: { date: '2026-10-04', time: '18:00' },
+            createdAt: 1,
+          }),
+          early,
+        ]),
       });
 
       expect(topTitle().textContent?.trim()).toBe('Steady one');
@@ -1212,7 +1281,7 @@ describe('Now', () => {
       ).toEqual(['10 min', '45 min']);
     });
 
-    it('shows no quadrant chip and an Overdue badge only for overdue Tasks', async () => {
+    it('shows no Importance label and an Overdue badge only for overdue Tasks', async () => {
       const { waitingHeader, click, waitingRows } = await setup();
 
       await click(must(waitingHeader()));
@@ -1224,7 +1293,7 @@ describe('Now', () => {
         );
 
       expect(rows).toHaveLength(2);
-      expect(rows.every((a) => a.querySelector('asys-quadrant-label') === null)).toBe(true);
+      expect(rows.every((a) => a.querySelector('asys-importance-label') === null)).toBe(true);
       expect(
         rows.map((a) => a.querySelector('asys-status-badge')?.textContent?.trim() ?? null),
       ).toEqual([null, 'Overdue']);
@@ -1609,7 +1678,7 @@ describe('Now', () => {
         taskId: 'invoice',
         title: 'Pay the invoice',
         kind: UndoKind.Triage,
-        status: 'Triaged as Do',
+        status: 'Triaged as High',
         undoLabel: 'Undo Triage: Pay the invoice',
         origin: DoneOrigin.Button,
         remainingMs: 5_000,
@@ -2193,13 +2262,18 @@ describe('Now', () => {
   });
 
   describe('when the top pick changes by itself', () => {
-    const STEADY = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+    const STEADY = task({
+      id: 'steady',
+      title: 'Steady one',
+      due: { date: '2026-10-04', time: '18:00' },
+      createdAt: 1,
+    });
 
     // Becomes overdue 15 minutes into the test, so it takes over from Steady.
     const EARLY = task({
       id: 'early',
       title: 'Early bird',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-04', time: '10:15' },
       estimateMinutes: 20,
       createdAt: 2,
@@ -2448,11 +2522,16 @@ describe('Now', () => {
 
     describe('a row form', () => {
       it('stays open, with its text and focus, when the top pick changes by itself', async () => {
-        const steady = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+        const steady = task({
+          id: 'steady',
+          title: 'Steady one',
+          due: { date: '2026-10-04', time: '18:00' },
+          createdAt: 1,
+        });
         const early = task({
           id: 'early',
           title: 'Early bird',
-          important: false,
+          importance: Importance.Low,
           due: { date: '2026-10-04', time: '10:15' },
           estimateMinutes: 20,
           createdAt: 2,
@@ -2460,7 +2539,7 @@ describe('Now', () => {
         const calm = task({
           id: 'calm',
           title: 'Calm one',
-          important: false,
+          importance: Importance.Low,
           estimateMinutes: 20,
           createdAt: 3,
         });

@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   CommandTag,
+  Importance,
   TaskKind,
   TaskStatus,
   type BlockerLink,
@@ -32,7 +33,7 @@ const task = (id: string, title: string): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,

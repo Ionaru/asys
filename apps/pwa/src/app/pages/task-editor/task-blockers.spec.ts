@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   RejectedReason,
   TaskKind,
@@ -53,7 +54,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,

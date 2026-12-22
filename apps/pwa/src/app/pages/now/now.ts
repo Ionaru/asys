@@ -23,7 +23,6 @@ import {
   isOverdue,
   makeAreaPick,
   type RankedTask,
-  reasonFact,
   type Task,
   toLocalDateTime,
   waitingSummary,
@@ -276,9 +275,8 @@ export class Now {
       id,
       title: top.task.title,
       reason: top.reasonText,
-      quadrant: top.reason.quadrant,
+      importance: top.reason.importance,
       overdue: top.reason.overdue,
-      dueFact: this.#dueFact(top),
       estimate: this.#estimateText(top.task),
       area: this.#areaName(top.task),
       morph: this.#morphId() === id,
@@ -298,7 +296,7 @@ export class Now {
         id,
         title: item.task.title,
         reason: item.reasonText,
-        quadrant: item.reason.quadrant,
+        importance: item.reason.importance,
         overdue: item.reason.overdue,
         estimate: this.#estimateText(item.task),
         morph: this.#morphId() === id,
@@ -441,13 +439,6 @@ export class Now {
   /** The name of the Task's Area, or null when it has none. */
   #areaName(task: Task): string | null {
     return task.areaId === null ? null : (this.#areaNames().get(task.areaId) ?? null);
-  }
-
-  /** The Due fact that opens an Overdue Task's reason, or null when the Task is not Overdue. */
-  #dueFact(item: RankedTask): string | null {
-    return item.reason.overdue
-      ? reasonFact(item.task, item.reason, this.#clock.now(), this.#timeZone())
-      : null;
   }
 
   protected openForm(taskId: string): void {

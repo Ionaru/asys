@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-import { TaskKind, TaskStatus, type Task } from '../task';
+import { TaskKind, TaskStatus, type Importance, type Task } from '../task';
 import { isValidDateSpec, sameDateSpec, type DateSpec, type Instant } from '../time';
 import {
   ChangeEntity,
@@ -49,7 +49,7 @@ const sameTask = (a: Task, b: Task): boolean => {
     sameNullableDate(a.availableFrom, b.availableFrom) &&
     sameNullableDate(a.due, b.due) &&
     a.estimateMinutes === b.estimateMinutes &&
-    a.important === b.important &&
+    a.importance === b.importance &&
     a.voice === b.voice &&
     a.privacy === b.privacy &&
     a.dueMoveCount === b.dueMoveCount &&
@@ -151,7 +151,7 @@ export const captureTask = (
     availableFrom: null,
     due: null,
     estimateMinutes: null,
-    important: null,
+    importance: null,
     voice: null,
     privacy: null,
     dueMoveCount: 0,
@@ -186,7 +186,7 @@ export const triageTask = (
   if (unknownArea(state, command.areaId)) return rejected(RejectedReason.UnknownArea);
   return put(task, {
     ...applyTextAndDate(task, command),
-    important: command.important,
+    importance: command.importance,
     estimateMinutes: command.estimateMinutes,
     areaId: command.areaId !== undefined ? command.areaId : task.areaId,
   });
@@ -220,8 +220,8 @@ export const editTask = (
   if (present(patch, 'estimateMinutes')) {
     next = { ...next, estimateMinutes: patch.estimateMinutes as number | null };
   }
-  if (present(patch, 'important')) {
-    next = { ...next, important: patch.important as boolean | null };
+  if (present(patch, 'importance')) {
+    next = { ...next, importance: patch.importance as Importance | null };
   }
   return put(task, next);
 };

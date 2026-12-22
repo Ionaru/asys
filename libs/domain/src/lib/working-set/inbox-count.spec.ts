@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { aReviewItem, aState, aTask } from '../../test/builders';
-import { TaskStatus } from '../task';
+import { Importance, TaskStatus } from '../task';
 import { inboxCount } from './inbox-count';
 
 describe('inboxCount', () => {
@@ -13,10 +13,10 @@ describe('inboxCount', () => {
   it('counts inbox Tasks and unresolved Review items', () => {
     const state = aState({
       tasks: [
-        aTask({ id: 'A', important: null }),
+        aTask({ id: 'A', importance: null }),
         aTask({ id: 'B', estimateMinutes: null }),
-        aTask({ id: 'C', important: true, estimateMinutes: 30 }),
-        aTask({ id: 'D', status: TaskStatus.Delegated, important: null }),
+        aTask({ id: 'C', importance: Importance.Normal, estimateMinutes: 30 }),
+        aTask({ id: 'D', status: TaskStatus.Delegated, importance: null }),
       ],
       reviewItems: [aReviewItem({ id: 'R1' }), aReviewItem({ id: 'R2' })],
     });
@@ -34,7 +34,7 @@ describe('inboxCount', () => {
 
   it('does not count Tasks that are fully triaged', () => {
     const state = aState({
-      tasks: [aTask({ id: 'A', important: false, estimateMinutes: 15 })],
+      tasks: [aTask({ id: 'A', importance: Importance.Low, estimateMinutes: 15 })],
     });
 
     expect(inboxCount(state)).toBe(0);

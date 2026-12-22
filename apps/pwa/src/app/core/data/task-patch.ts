@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { type DateSpec, sameDateSpec, type Task, type TaskPatch } from '@asys/domain';
+import {
+  type DateSpec,
+  type Importance,
+  sameDateSpec,
+  type Task,
+  type TaskPatch,
+} from '@asys/domain';
 
 import type { DraftFields } from './draft-follow';
 
@@ -8,7 +14,7 @@ export interface TaskDraft {
   readonly title: string;
   readonly notes: string;
   readonly areaId: string;
-  readonly important: boolean | null;
+  readonly importance: Importance | null;
   readonly estimateMinutes: number | null;
   readonly availableFrom: DateSpec | null;
   readonly due: DateSpec | null;
@@ -20,7 +26,7 @@ const sameSpec = (a: DateSpec | null, b: DateSpec | null): boolean =>
 
 /** The fields of a Task draft that follow the store, compared by value (dates by DateSpec). */
 export const TASK_DRAFT_FIELDS: DraftFields<TaskDraft> = {
-  keys: ['title', 'notes', 'areaId', 'important', 'estimateMinutes', 'availableFrom', 'due'],
+  keys: ['title', 'notes', 'areaId', 'importance', 'estimateMinutes', 'availableFrom', 'due'],
   same: (key, a, b) =>
     key === 'availableFrom' || key === 'due' ? sameSpec(a[key], b[key]) : a[key] === b[key],
 };
@@ -30,7 +36,7 @@ export const draftOf = (task: Task): TaskDraft => ({
   title: task.title,
   notes: task.notes,
   areaId: task.areaId ?? '',
-  important: task.important,
+  importance: task.importance,
   estimateMinutes: task.estimateMinutes,
   availableFrom: task.availableFrom,
   due: task.due,
@@ -46,7 +52,7 @@ export const buildTaskPatch = (baseline: TaskDraft, draft: TaskDraft): TaskPatch
     ...(draft.areaId === baseline.areaId
       ? {}
       : { areaId: draft.areaId === '' ? null : draft.areaId }),
-    ...(draft.important === baseline.important ? {} : { important: draft.important }),
+    ...(draft.importance === baseline.importance ? {} : { importance: draft.importance }),
     ...(draft.estimateMinutes === baseline.estimateMinutes
       ? {}
       : { estimateMinutes: draft.estimateMinutes }),
@@ -84,8 +90,10 @@ export const savableDraft = (
   title: committed.title.trim() === '' ? baseline.title : committed.title,
   notes: committed.notes,
   areaId: draft.areaId,
-  important:
-    draft.important === null && baseline.important !== null ? baseline.important : draft.important,
+  importance:
+    draft.importance === null && baseline.importance !== null
+      ? baseline.importance
+      : draft.importance,
   estimateMinutes:
     draft.estimateMinutes === null && baseline.estimateMinutes !== null
       ? baseline.estimateMinutes

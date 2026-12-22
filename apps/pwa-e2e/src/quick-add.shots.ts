@@ -3,7 +3,7 @@
 // Screenshots of the quick-add bar over Now. Run: pnpm exec nx run pwa-e2e:shots -- src/quick-add.shots.ts
 import type { Locator, Page } from '@playwright/test';
 import { DESKTOP, PHONE, expect, pinClock, shoot, test } from './support/screenshots.ts';
-import { areaId, seedTask } from './support/seed.ts';
+import { areaId, Importance, seedTask } from './support/seed.ts';
 import { zonedDate } from './support/time.ts';
 
 const LONG_TITLE = 'Ring Van Dijk about the boiler service and ask for a morning slot next week';
@@ -16,13 +16,13 @@ const seed = async (page: Page): Promise<void> => {
   const work = await areaId(page, 'Work');
   await seedTask(page, {
     title: 'Send the quarterly report',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 120,
     areaId: work,
   });
   await seedTask(page, {
     title: 'Reply to the venue about the dates',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 15,
     areaId: work,
   });

@@ -79,8 +79,8 @@
     [layout]="SegmentLayout.Fill"
     [need]="importanceNeed()"
     [disabled]="busy()"
-    [value]="draft().important"
-    (valueChange)="edit('important', $event)"
+    [value]="draft().importance"
+    (valueChange)="edit('importance', $event)"
   />
   <asys-estimate-picker
     legend="Estimate"
@@ -123,7 +123,7 @@
   <div class="asys-triage__footer">
     @if (reason(); as r) {
       <p class="asys-triage__reason">
-        <asys-quadrant-label [quadrant]="r.quadrant" [strong]="true" />
+        <asys-importance-label [importance]="r.importance" [strong]="true" />
         <span>{{ r.text }}</span>
       </p>
     } @else {

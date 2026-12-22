@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { seedTask, snapshot } from './support/seed.ts';
+import { Importance, seedTask, snapshot } from './support/seed.ts';
 import { E2E_ZONE, addDays, localToday, skipNearMidnight } from './support/time.ts';
 
 declare global {
@@ -15,23 +15,27 @@ const seedNowTasks = async (page: Parameters<typeof seedTask>[0]): Promise<void>
   const today = localToday().date;
   await seedTask(page, {
     title: 'Send the report',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: today, time: '23:59' },
   });
   await seedTask(page, {
     title: 'Water the plants',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(today, 1), time: '12:00' },
   });
   await seedTask(page, {
     title: 'Renew the permit',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(today, -1) },
   });
-  await seedTask(page, { title: 'Plan the year', important: true, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Plan the year',
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+  });
   await page.reload();
 };
 
@@ -47,9 +51,14 @@ test(`Now ranks the TopPick and the Tasks after it with a one-line reason (${E2E
   await expect(topPick.locator('asys-status-badge')).toHaveText('Overdue');
 
   const row = (title: string) => page.locator('a.asys-task-row').filter({ hasText: title });
-  await expect(row('Plan the year').locator('.asys-task-row__reason-text')).toHaveText(
-    'No Due · important',
-  );
+  // Overdue first, then the urgent Tasks, then Importance: urgency outranks a higher level.
+  await expect(page.locator('a.asys-task-row .asys-task-row__title')).toHaveText([
+    'Send the report',
+    'Water the plants',
+    'Plan the year',
+  ]);
+  await expect(row('Plan the year').locator('.asys-task-row__reason-text')).toHaveText('No Due');
+  await expect(row('Plan the year').locator('.asys-importance')).toHaveText('Importance: Normal.');
   await expect(row('Send the report').locator('.asys-task-row__reason-text')).toHaveText(
     'Latest start 23:34',
   );
@@ -108,7 +117,7 @@ test('Done on the TopPick shows the next Task with no gap', async ({ page }) => 
   });
 
   await topPick.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Plan the year');
+  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Send the report');
   await expect(page.locator('.shell__status')).toHaveText(
     '“Renew the permit” is Done. Undo is available for 5 seconds.',
   );
@@ -143,7 +152,7 @@ test('Undo brings the Task back and sends nothing', async ({ page }) => {
   });
 
   await doneOnTopPick(page).click();
-  await expect(page.locator('.asys-top-pick__title')).toHaveText('Plan the year');
+  await expect(page.locator('.asys-top-pick__title')).toHaveText('Send the report');
   await expect(undoBar(page)).toBeVisible();
 
   await undoBar(page).getByRole('button', { name: 'Undo' }).click();
@@ -162,7 +171,7 @@ test('Done is sent when the window ends', async ({ page }) => {
   await seedWithClock(page);
 
   await doneOnTopPick(page).click();
-  await expect(page.locator('.asys-top-pick__title')).toHaveText('Plan the year');
+  await expect(page.locator('.asys-top-pick__title')).toHaveText('Send the report');
   await expect(undoBar(page)).toBeVisible();
   expect(await titles(page)).toContain('Renew the permit');
 
@@ -221,7 +230,7 @@ test('Done survives an immediate reload', async ({ page }, testInfo) => {
     reloadedTwice = true;
     await page.reload();
   }
-  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Plan the year');
+  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Send the report');
 
   const applied = (await snapshot(page)).seq - seqBefore;
   const fact = `lifecycle events seen while reloading once: ${lifecycle}; POSTs to /v1/commands seen by Playwright after that reload: ${posts}; Commands the server applied: ${applied}; a second reload was needed: ${reloadedTwice}`;
@@ -240,7 +249,7 @@ test('Enter on Done moves focus to Undo, and Escape to the next title', async ({
   await page.keyboard.press('Enter');
   const undo = undoBar(page).getByRole('button', { name: 'Undo' });
   await expect(undo).toBeFocused();
-  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Plan the year');
+  await expect(topPick.locator('.asys-top-pick__title')).toHaveText('Send the report');
 
   // Now moves focus after the card exit, so Undo must still hold it once every animation has ended. Otherwise
   // Escape would be pressed outside the bar and the focused title would not come from Escape at all. The Undo

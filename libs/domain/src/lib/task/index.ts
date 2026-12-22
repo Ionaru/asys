@@ -6,5 +6,5 @@ export * from './blocked';
 export * from './available';
 export * from './deadlines';
 // Named, so isUrgentBy (the Picker's form of isUrgentAt) stays inside the library.
-export { Quadrant, isUrgent, isUrgentAt, quadrant } from './priority';
+export { isUrgent, isUrgentAt } from './priority';
 export * from './blockers';

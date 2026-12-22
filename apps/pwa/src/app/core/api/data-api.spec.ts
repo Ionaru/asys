@@ -28,7 +28,7 @@ const task = {
   availableFrom: null,
   due: null,
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -36,6 +36,15 @@ const task = {
   createdAt: 100,
   closedAt: null,
 };
+
+// As an older server sends a Task: `important` and no importance key.
+const { importance: _importance, ...taskWithoutImportance } = task;
+
+const olderTasks = [
+  { ...taskWithoutImportance, id: 't2', important: true },
+  { ...taskWithoutImportance, id: 't3', important: false },
+  { ...taskWithoutImportance, id: 't4', important: null },
+];
 
 const area = {
   id: 'a1',
@@ -154,6 +163,38 @@ describe('DataApi', () => {
       expect(outcome._tag).toBe(HttpOutcomeTag.Ok);
       if (outcome._tag === HttpOutcomeTag.Ok) {
         expect(outcome.value.state.areas.map((a) => a.palette)).toEqual(['moss', null]);
+      }
+    });
+
+    it('reads the importance of a Task without one from its important', async () => {
+      const high = { ...task, id: 't5', importance: 'high' };
+      const result = api.snapshot();
+
+      http.expectOne('/v1/snapshot').flush({
+        seq: 1,
+        tasks: [...olderTasks, high],
+        blockers: [link],
+        areas: [area],
+        reviewItems: [reviewItem],
+        settings,
+      } as object | null);
+
+      const outcome = await result;
+
+      expect(outcome._tag).toBe(HttpOutcomeTag.Ok);
+      if (outcome._tag === HttpOutcomeTag.Ok) {
+        const { state } = outcome.value;
+        expect(state.tasks).toMatchObject([
+          { ...task, id: 't2', importance: 'normal' },
+          { ...task, id: 't3', importance: 'low' },
+          { ...task, id: 't4', importance: null },
+          high,
+        ]);
+        expect(state.tasks[3]).toEqual(high);
+        expect(state.links).toEqual([link]);
+        expect(state.areas).toEqual([area]);
+        expect(state.reviewItems).toEqual([reviewItem]);
+        expect(state.settings).toEqual(settings);
       }
     });
 
@@ -279,6 +320,41 @@ describe('DataApi', () => {
           ],
         },
       });
+    });
+
+    it('reads the importance of a Task put without one from its important', async () => {
+      const others = [
+        { entity: 'task', op: 'put', id: 't5', seq: 16, after: { ...task, importance: 'high' } },
+        { entity: 'area', op: 'put', id: 'a1', seq: 17, after: area },
+        { entity: 'blocker', op: 'remove', id: 'l1', seq: 18 },
+        { entity: 'settings', op: 'put', seq: 19, after: settings },
+      ];
+      const older = olderTasks.map((after, index) => ({
+        entity: 'task',
+        op: 'put',
+        id: after.id,
+        seq: 13 + index,
+        after,
+      }));
+
+      const result = api.changes(12);
+
+      http
+        .expectOne('/v1/changes?after=12')
+        .flush({ seq: 19, entries: [...older, ...others] } as object | null);
+
+      const outcome = await result;
+
+      expect(outcome._tag).toBe(HttpOutcomeTag.Ok);
+      if (outcome._tag === HttpOutcomeTag.Ok) {
+        const { entries } = outcome.value;
+        expect(entries.slice(0, 3)).toMatchObject([
+          { entity: 'task', op: 'put', id: 't2', seq: 13, after: { importance: 'normal' } },
+          { entity: 'task', op: 'put', id: 't3', seq: 14, after: { importance: 'low' } },
+          { entity: 'task', op: 'put', id: 't4', seq: 15, after: { importance: null } },
+        ]);
+        expect(entries.slice(3)).toEqual(others);
+      }
     });
 
     it('sends after=0 for an empty cursor', async () => {

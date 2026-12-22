@@ -7,6 +7,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   RejectedReason,
   TaskKind,
@@ -59,7 +60,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -98,7 +99,7 @@ const CALL = task({
   title: 'Call Marit',
   due: { date: '2026-10-05' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 10,
 });
 
@@ -431,7 +432,8 @@ const setup = async (options: SetupOptions = {}) => {
   const reasonText = (): string => text(reason()?.querySelector('.task-editor__reason-text'));
   const badges = (): string[] =>
     Array.from(reason()?.querySelectorAll('asys-status-badge') ?? []).map((b) => text(b));
-  const chip = (): HTMLElement | null => reason()?.querySelector('asys-quadrant-label') ?? null;
+  const levelLabel = (): HTMLElement | null =>
+    reason()?.querySelector('asys-importance-label') ?? null;
 
   // The controls of the card, for a read-only check.
   const cardControls = (): (HTMLButtonElement | HTMLTextAreaElement | HTMLInputElement)[] =>
@@ -513,7 +515,7 @@ const setup = async (options: SetupOptions = {}) => {
     reason,
     reasonText,
     badges,
-    chip,
+    levelLabel,
     cardControls,
     blockers,
     finish,
@@ -692,14 +694,14 @@ describe('TaskEditor', () => {
     it('shows the Title, Notes, Importance and Estimate', async () => {
       const { titleField, notesField, addNotes, pressedImportance, pressedCell } = await setup({
         state: domainState([
-          { ...CALL, notes: 'About the lease', important: false, estimateMinutes: 45 },
+          { ...CALL, notes: 'About the lease', importance: Importance.Low, estimateMinutes: 45 },
         ]),
       });
 
       expect(titleField().value).toBe('Call Marit');
       expect(notesField()?.value).toBe('About the lease');
       expect(addNotes()).toBeUndefined();
-      expect(pressedImportance()).toBe('Not important');
+      expect(pressedImportance()).toBe('Low');
       expect(pressedCell()).toBe('45 min');
     });
 
@@ -710,10 +712,32 @@ describe('TaskEditor', () => {
       expect(addNotes()).toBeDefined();
     });
 
-    it('shows Important as pressed for an important Task', async () => {
-      const { pressedImportance } = await setup();
+    it.each([
+      [Importance.High, 'High'],
+      [Importance.Normal, 'Normal'],
+      [Importance.Low, 'Low'],
+    ])('shows the stored level %s as the one pressed segment', async (importance, word) => {
+      const { root, text } = await setup({ state: domainState([{ ...CALL, importance }]) });
+      const segments = Array.from(root().querySelectorAll('asys-segmented-control .asys-segment'));
 
-      expect(pressedImportance()).toBe('Important');
+      expect(segments.map((b) => text(b))).toEqual(['Low', 'Normal', 'High']);
+      expect(
+        segments.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => text(b)),
+      ).toEqual([word]);
+    });
+
+    it('offers Low, Normal and High with none pressed for an untriaged Task', async () => {
+      const { root, text } = await setup({
+        state: domainState([{ ...CALL, importance: null }]),
+      });
+      const segments = Array.from(root().querySelectorAll('asys-segmented-control .asys-segment'));
+
+      expect(segments.map((b) => text(b))).toEqual(['Low', 'Normal', 'High']);
+      expect(segments.map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+        'false',
+      ]);
     });
 
     it('shows the Area, Available from and Due rows', async () => {
@@ -809,9 +833,12 @@ describe('TaskEditor', () => {
     it('Importance sends the change with the status expectation and the key from the attempts', async () => {
       const { send, press, importanceButton } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
-      expect(send).toHaveBeenCalledExactlyOnceWith(editTask('t1', { important: false }), 'key-1');
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        editTask('t1', { importance: Importance.Low }),
+        'key-1',
+      );
       expect('version' in sent(send, 0)).toBe(false);
     });
 
@@ -1203,10 +1230,10 @@ describe('TaskEditor', () => {
       expect(titleField().getAttribute('aria-describedby')).toBe(error.id);
       expect(send).not.toHaveBeenCalled();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
       expect(send).toHaveBeenCalledTimes(1);
-      expect(sent(send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
     });
 
     it('marks an emptied Estimate as needing one, and sends nothing', async () => {
@@ -1244,11 +1271,11 @@ describe('TaskEditor', () => {
 
       expect(text(savedLine())).toBe('');
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
       expect(text(savedLine())).toBe('');
 
-      await finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(text(savedLine())).toBe('Saved');
       expect(savedLine().querySelector('svg[data-icon="check"]')).not.toBeNull();
@@ -1262,7 +1289,7 @@ describe('TaskEditor', () => {
       const { press, importanceButton, finish, statusLine, send, buttonByText, root, click } =
         await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await finish(0, FAILED);
 
       expect(statusLine().textContent?.trim()).toBe(outcomeMessage(FAILED));
@@ -1270,9 +1297,9 @@ describe('TaskEditor', () => {
       await click(buttonByText(root(), 'Try again'));
 
       expect(send).toHaveBeenCalledTimes(2);
-      expect(send.mock.calls[1]).toEqual([editTask('t1', { important: false }), 'key-1']);
+      expect(send.mock.calls[1]).toEqual([editTask('t1', { importance: Importance.Low }), 'key-1']);
 
-      await finish(1, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(1, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(buttonByText(root(), 'Try again')).toBeUndefined();
       expect(statusLine().textContent?.trim()).toBe('');
@@ -1287,7 +1314,7 @@ describe('TaskEditor', () => {
     it('shows the message of a refused save', async () => {
       const { press, importanceButton, finish, statusLine, send } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await finish(0, rejected(RejectedReason.InvalidTitle));
 
       expect(statusLine().textContent?.trim()).toBe('Enter a title.');
@@ -1305,7 +1332,7 @@ describe('TaskEditor', () => {
         footerButton,
       } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await finish(0, NOT_APPLICABLE);
 
       expect(statusLine().textContent?.trim()).toBe(outcomeMessage(NOT_APPLICABLE));
@@ -1325,7 +1352,7 @@ describe('TaskEditor', () => {
 
       expect(statusLine().textContent?.trim()).toBe('Estimate is now 15 min.');
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await finish(1, NOT_APPLICABLE);
 
       expect(statusLine().textContent?.trim()).toBe(outcomeMessage(NOT_APPLICABLE));
@@ -1341,7 +1368,7 @@ describe('TaskEditor', () => {
 
       expect(statusLine().textContent?.trim()).toBe('Estimate is now 15 min.');
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
       expect(statusLine().textContent?.trim()).toBe('');
     });
@@ -1350,7 +1377,7 @@ describe('TaskEditor', () => {
       const { footerButton, click, dialog, settle, finish, press, importanceButton, statusLine } =
         await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await finish(0, FAILED);
       await click(footerButton('Log progress'));
       await saveProgress(() => dialog('Log progress'), settle, '15');
@@ -1377,31 +1404,97 @@ describe('TaskEditor', () => {
   });
 
   describe('the reason line', () => {
-    it('says an Inbox Task stays there until Triage, with no chip', async () => {
-      const { reason, reasonText, chip } = await setup({
-        state: domainState([{ ...CALL, important: null }]),
+    it('says an Inbox Task stays there until Triage, with no label', async () => {
+      const { reason, reasonText, levelLabel } = await setup({
+        state: domainState([{ ...CALL, importance: null }]),
       });
 
       expect(reason()).not.toBeNull();
       expect(reasonText()).toBe('In the Inbox until Triage');
-      expect(chip()).toBeNull();
+      expect(levelLabel()).toBeNull();
     });
 
-    it('shows the strong chip and the reason text of an Available Task', async () => {
-      const { reasonText, chip, badges } = await setup({ taskId: 't3' });
+    it('shows the strong Importance label and the reason text of an Available Task', async () => {
+      const { reasonText, levelLabel, badges, text } = await setup({ taskId: 't3' });
 
-      expect(chip()?.classList.contains('asys-quadrant--plan')).toBe(true);
-      expect(chip()?.classList.contains('asys-quadrant--strong')).toBe(true);
-      expect(reasonText()).toBe('No Due · important');
+      expect(text(levelLabel())).toBe('Importance: Normal');
+      expect(levelLabel()?.classList.contains('asys-importance--strong')).toBe(true);
+      expect(reasonText()).toBe('No Due');
       expect(badges()).toEqual([]);
     });
 
+    const AVAILABLE: Partial<Task> = { due: null };
+
+    const WAITING: Partial<Task> = { due: null, availableFrom: { date: '2026-10-09' } };
+
+    it.each([
+      ['an Available', 'High', Importance.High, Importance.Low, AVAILABLE],
+      ['an Available', 'Normal', Importance.Normal, Importance.Low, AVAILABLE],
+      ['an Available', 'Low', Importance.Low, Importance.High, AVAILABLE],
+      ['a Waiting', 'High', Importance.High, Importance.Low, WAITING],
+      ['a Waiting', 'Normal', Importance.Normal, Importance.Low, WAITING],
+      ['a Waiting', 'Low', Importance.Low, Importance.High, WAITING],
+    ])(
+      'sends the level tapped on %s Task and shows %s before the save lands',
+      async (_, word, level, stored, overrides) => {
+        const { press, importanceButton, levelLabel, pressedImportance, root, send, text } =
+          await setup({
+            state: domainState([{ ...CALL, ...overrides, importance: stored }]),
+          });
+
+        await press(importanceButton(word));
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(
+          editTask('t1', { importance: level }),
+          'key-1',
+        );
+        expect(pressedImportance()).toBe(word);
+        expect(
+          root().querySelectorAll('asys-segmented-control .asys-segment[aria-pressed="true"]'),
+        ).toHaveLength(1);
+        expect(text(levelLabel())).toBe(`Importance: ${word}`);
+      },
+    );
+
+    it('shows no label for an Inbox Task, also once a level is tapped', async () => {
+      const { press, importanceButton, levelLabel, pressedImportance, send } = await setup({
+        state: domainState([{ ...CALL, importance: null, estimateMinutes: null }]),
+      });
+
+      await press(importanceButton('High'));
+
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        editTask('t1', { importance: Importance.High }),
+        'key-1',
+      );
+      expect(pressedImportance()).toBe('High');
+      expect(levelLabel()).toBeNull();
+    });
+
+    it('keeps the label Low when the Due of an urgent Task is removed', async () => {
+      const { press, rowButton, dialog, levelLabel, text, sends } = await setup({
+        state: domainState([{ ...CALL, importance: Importance.Low, due: NEAR_DUE }]),
+      });
+
+      expect(text(levelLabel())).toBe('Importance: Low');
+
+      await press(rowButton('Due'));
+      await press(
+        Array.from(dialog('Due').querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => (b.textContent ?? '').trim() === 'Remove Due',
+        ),
+      );
+
+      expect(sends).toHaveLength(1);
+      expect(text(levelLabel())).toBe('Importance: Low');
+    });
+
     it('badges an Overdue Task and gives its Due as the reason', async () => {
-      const { chip, badges, reasonText } = await setup({
+      const { levelLabel, badges, reasonText, text } = await setup({
         state: domainState([
           {
             ...CALL,
-            important: false,
+            importance: Importance.Low,
             estimateMinutes: 10,
             due: { date: '2026-10-03', time: '17:00' },
           },
@@ -1409,16 +1502,16 @@ describe('TaskEditor', () => {
       });
 
       expect(badges()).toEqual(['Overdue']);
-      expect(chip()?.classList.contains('asys-quadrant--delegate')).toBe(true);
+      expect(text(levelLabel())).toBe('Importance: Low');
       expect(reasonText()).toBe('Due yesterday 17:00');
     });
 
     it('badges a Task that waits for a blocker and names it', async () => {
-      const { chip, badges, reasonText } = await setup({
+      const { levelLabel, badges, reasonText } = await setup({
         state: domainState([CALL, WATER], { links: [link('l1', 't1', 't2')] }),
       });
 
-      expect(chip()).not.toBeNull();
+      expect(levelLabel()).not.toBeNull();
       expect(badges()).toEqual(['Blocked']);
       expect(reasonText()).toBe('Blocked by Water form');
     });
@@ -1440,9 +1533,9 @@ describe('TaskEditor', () => {
     });
 
     it('badges an Overdue Inbox Task and keeps the Inbox text', async () => {
-      const { reason, badges, reasonText, chip } = await setup({
+      const { reason, badges, reasonText, levelLabel } = await setup({
         state: domainState([
-          { ...CALL, important: null, estimateMinutes: 15, due: { date: '2026-10-03' } },
+          { ...CALL, importance: null, estimateMinutes: 15, due: { date: '2026-10-03' } },
         ]),
       });
 
@@ -1450,12 +1543,12 @@ describe('TaskEditor', () => {
       expect(document.querySelectorAll('.task-editor__reason')).toHaveLength(1);
       expect(badges()).toEqual(['Overdue']);
       expect(reasonText()).toBe('In the Inbox until Triage');
-      expect(chip()).toBeNull();
+      expect(levelLabel()).toBeNull();
     });
 
     it('badges a blocked Inbox Task and keeps the Inbox text', async () => {
       const { badges, reasonText } = await setup({
-        state: domainState([{ ...CALL, important: null, due: null }, WATER], {
+        state: domainState([{ ...CALL, importance: null, due: null }, WATER], {
           links: [link('l1', 't1', 't2')],
         }),
       });
@@ -1477,12 +1570,12 @@ describe('TaskEditor', () => {
       expect(reasonText()).toBe('');
     });
 
-    it('badges an Overdue Available Task with the chip and its reason text', async () => {
-      const { chip, badges, reasonText } = await setup({
+    it('badges an Overdue Available Task with the label and its reason text', async () => {
+      const { levelLabel, badges, reasonText } = await setup({
         state: domainState([{ ...CALL, due: { date: '2026-10-03' } }]),
       });
 
-      expect(chip()).not.toBeNull();
+      expect(levelLabel()).not.toBeNull();
       expect(badges()).toEqual(['Overdue']);
       expect(reasonText()).not.toBe('');
     });
@@ -1499,7 +1592,7 @@ describe('TaskEditor', () => {
 
     it('drops the Overdue badge of an Inbox Task once its Due is removed, before the save lands', async () => {
       const { press, rowButton, dialog, badges, sends } = await setup({
-        state: domainState([{ ...CALL, important: null, due: { date: '2026-10-03' } }]),
+        state: domainState([{ ...CALL, importance: null, due: { date: '2026-10-03' } }]),
       });
 
       expect(badges()).toEqual(['Overdue']);
@@ -1516,19 +1609,18 @@ describe('TaskEditor', () => {
     });
 
     it('follows the draft before the save lands', async () => {
-      const { press, importanceButton, chip, reasonText, sends } = await setup({
-        state: domainState([{ ...CALL, important: false, due: NEAR_DUE }]),
+      const { press, importanceButton, levelLabel, reasonText, sends, text } = await setup({
+        state: domainState([{ ...CALL, importance: Importance.Low, due: NEAR_DUE }]),
       });
 
-      expect(chip()?.classList.contains('asys-quadrant--delegate')).toBe(true);
+      expect(text(levelLabel())).toBe('Importance: Low');
       expect(reasonText()).toBe('Latest start tomorrow 11:30');
 
-      await press(importanceButton('Important'));
+      await press(importanceButton('High'));
 
       expect(sends).toHaveLength(1);
-      expect(chip()?.classList.contains('asys-quadrant--do')).toBe(true);
-      expect(chip()?.classList.contains('asys-quadrant--delegate')).toBe(false);
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(text(levelLabel())).toBe('Importance: High');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
     });
 
     it('follows a new Estimate before the save lands', async () => {
@@ -1536,11 +1628,11 @@ describe('TaskEditor', () => {
         state: domainState([{ ...CALL, due: NEAR_DUE }]),
       });
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
 
       await press(cell('45 min'));
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:15 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:15');
     });
 
     it('never follows an uncommitted Title', async () => {
@@ -1550,7 +1642,7 @@ describe('TaskEditor', () => {
 
       await typeTitle('');
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
       expect(send).not.toHaveBeenCalled();
     });
 
@@ -1568,7 +1660,7 @@ describe('TaskEditor', () => {
       await typeInto(other, 'abc');
       await changeOn(other);
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
       expect(send).not.toHaveBeenCalled();
     });
   });
@@ -1631,7 +1723,7 @@ describe('TaskEditor', () => {
     it('is not disabled by an autosave in flight, so one click is enough', async () => {
       const { undoWindow, send, footerButton, press, importanceButton, navigate } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
       expect(send).toHaveBeenCalledTimes(1);
       expect(must(footerButton('Mark Done')).disabled).toBe(false);
@@ -1650,7 +1742,7 @@ describe('TaskEditor', () => {
     it('gives the held Done a promise that settles once the autosave has', async () => {
       const { undoWindow, send, footerButton, press, importanceButton, finish } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await press(footerButton('Mark Done'));
 
       const after = undoWindow.complete.mock.calls[0]?.[2];
@@ -1883,14 +1975,14 @@ describe('TaskEditor', () => {
       const { footerButton, click, press, importanceButton, dialog, settle, send, finish } =
         await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await click(footerButton('Log progress'));
       await saveProgress(() => dialog('Log progress'), settle, '15');
 
       expect(send).toHaveBeenCalledTimes(1);
-      expect(sent(send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
 
-      await finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(send).toHaveBeenCalledTimes(2);
       expect(sent(send, 1)).toEqual(logProgress('t1', 15));
@@ -2031,16 +2123,16 @@ describe('TaskEditor', () => {
     it('waits for an autosave in flight before it sends the DropTask', async () => {
       const s = await setup();
 
-      await s.press(s.importanceButton('Not important'));
+      await s.press(s.importanceButton('Low'));
 
       const confirm = await openDrop(s);
 
       await s.click(confirm);
 
       expect(s.send).toHaveBeenCalledTimes(1);
-      expect(sent(s.send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(s.send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
 
-      await s.finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await s.finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(s.send).toHaveBeenCalledTimes(2);
       expect(sent(s.send, 1)).toEqual(dropTask('t1'));
@@ -2053,7 +2145,7 @@ describe('TaskEditor', () => {
       await s.click(confirm);
       await s.typeInto(s.titleField(), 'Call Marit back');
       await s.changeOn(s.titleField());
-      await s.press(s.importanceButton('Not important'));
+      await s.press(s.importanceButton('Low'));
 
       expect(s.send).toHaveBeenCalledTimes(1);
       expect(sent(s.send, 0)).toEqual(dropTask('t1'));
@@ -2084,10 +2176,10 @@ describe('TaskEditor', () => {
       expect(s.navigate).not.toHaveBeenCalled();
       expect(must(s.footerButton('Mark Done')).disabled).toBe(false);
 
-      await s.press(s.importanceButton('Not important'));
+      await s.press(s.importanceButton('Low'));
 
       expect(s.send).toHaveBeenCalledTimes(2);
-      expect(sent(s.send, 1)).toEqual(editTask('t1', { important: false }));
+      expect(sent(s.send, 1)).toEqual(editTask('t1', { importance: Importance.Low }));
     });
 
     it('shows the confirmation in place of the Drop button, and Cancel brings the button back', async () => {
@@ -2197,7 +2289,7 @@ describe('TaskEditor', () => {
     it('is not busy while an autosave is in flight', async () => {
       const { blockers, press, importanceButton } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
 
       expect(blockers().busy()).toBe(false);
     });
@@ -2243,7 +2335,7 @@ describe('TaskEditor', () => {
         settle,
       } = await setup();
 
-      await press(importanceButton('Not important'));
+      await press(importanceButton('Low'));
       await click(footerButton('Log progress'));
       await saveProgress(() => dialog('Log progress'), settle, '15');
 
@@ -2276,7 +2368,7 @@ describe('TaskEditor', () => {
     it('Drop waiting for an autosave sends nothing after destroy', async () => {
       const s = await setup();
 
-      await s.press(s.importanceButton('Not important'));
+      await s.press(s.importanceButton('Low'));
       await s.click(s.moreButton());
       await s.click(s.inDialog('More', 'Drop'));
       await s.click(buttonByTextIn(s.dialog('More'), '.asys-confirm', 'Drop'));

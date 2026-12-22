@@ -2,18 +2,18 @@
 
 import { describe, expect, it } from 'vitest';
 import { aReviewItem, aState, aTask } from '../../test/builders';
-import { TaskStatus } from '../task/task';
+import { Importance, TaskStatus } from '../task/task';
 import { inboxTasks, openReviewItems } from './inbox';
 
 const ids = (items: readonly { readonly id: string }[]): readonly string[] =>
   items.map((item) => item.id);
 
 describe('inboxTasks', () => {
-  const a = aTask({ id: 'a', createdAt: 300, important: null });
+  const a = aTask({ id: 'a', createdAt: 300, importance: null });
   const b = aTask({ id: 'b', createdAt: 100, estimateMinutes: null });
-  const c = aTask({ id: 'c', createdAt: 100, important: null });
-  const d = aTask({ id: 'd', createdAt: 50, important: true, estimateMinutes: 30 });
-  const e = aTask({ id: 'e', createdAt: 10, status: TaskStatus.Delegated, important: null });
+  const c = aTask({ id: 'c', createdAt: 100, importance: null });
+  const d = aTask({ id: 'd', createdAt: 50, importance: Importance.Normal, estimateMinutes: 30 });
+  const e = aTask({ id: 'e', createdAt: 10, status: TaskStatus.Delegated, importance: null });
 
   it('keeps the Inbox Tasks, oldest first, then by id', () => {
     const state = aState({ tasks: [a, b, c, d, e] });
@@ -34,8 +34,8 @@ describe('inboxTasks', () => {
   });
 
   it('orders equal createdAt by id in code-unit order, not by locale', () => {
-    const lower = aTask({ id: 'b', createdAt: 1, important: null });
-    const upper = aTask({ id: 'B', createdAt: 1, important: null });
+    const lower = aTask({ id: 'b', createdAt: 1, importance: null });
+    const upper = aTask({ id: 'B', createdAt: 1, importance: null });
     expect(ids(inboxTasks(aState({ tasks: [lower, upper] })))).toStrictEqual(['B', 'b']);
   });
 });

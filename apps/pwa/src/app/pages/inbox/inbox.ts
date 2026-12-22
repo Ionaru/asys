@@ -47,7 +47,7 @@ import {
   InboxTemplate,
 } from '../../components/templates/inbox-template/inbox-template';
 import type { AreaChoice, TriageReason } from '../../components/organisms/triage-card/triage-card';
-import { quadrantWord } from '../../components/support/quadrant-word';
+import { importanceWord } from '../../components/support/importance-word';
 import { reviewCopy } from './review-copy';
 import { triageCommand } from './triage-command';
 
@@ -60,14 +60,14 @@ const EMPTY_DRAFT: TaskDraft = {
   title: '',
   notes: '',
   areaId: '',
-  important: null,
+  importance: null,
   estimateMinutes: null,
   availableFrom: null,
   due: null,
 };
 
 /** The fields the reason line reads, so typing a Title or Notes does not explain the Task again. */
-const PREVIEW_KEYS = ['important', 'estimateMinutes', 'areaId', 'availableFrom', 'due'] as const;
+const PREVIEW_KEYS = ['importance', 'estimateMinutes', 'areaId', 'availableFrom', 'due'] as const;
 
 const areaChoices = (state: DomainState): readonly AreaChoice[] =>
   state.areas.map((area) => ({ id: area.id, name: area.name })).sort(byAreaName);
@@ -268,7 +268,7 @@ export class Inbox {
     if (
       state === null ||
       task === null ||
-      draft.important === null ||
+      draft.importance === null ||
       draft.estimateMinutes === null
     ) {
       return null;
@@ -286,7 +286,7 @@ export class Inbox {
 
     return explanation._tag === TaskExplanationTag.Available ||
       explanation._tag === TaskExplanationTag.Waiting
-      ? { quadrant: explanation.reason.quadrant, text: explanation.reasonText }
+      ? { importance: explanation.reason.importance, text: explanation.reasonText }
       : null;
   });
 
@@ -346,7 +346,7 @@ export class Inbox {
     this.#undoWindow.triage(
       { ...task, title: command.title ?? task.title },
       command,
-      quadrantWord(reason.quadrant),
+      importanceWord(reason.importance),
     );
     this.#handled(task.id);
   }

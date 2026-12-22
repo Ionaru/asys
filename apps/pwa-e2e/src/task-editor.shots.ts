@@ -13,7 +13,15 @@ import {
   shootEnds,
   test,
 } from './support/screenshots.ts';
-import { addBlocker, areaId, captureTask, editTask, seedTask, triageTask } from './support/seed.ts';
+import {
+  addBlocker,
+  areaId,
+  captureTask,
+  editTask,
+  Importance,
+  seedTask,
+  triageTask,
+} from './support/seed.ts';
 import { addDays } from './support/time.ts';
 
 interface Seeded {
@@ -42,7 +50,11 @@ const seed = async (page: Page): Promise<Seeded> => {
     captureText: 'boiler service before winter, ring Van Dijk',
     areaId: personal,
   });
-  await triageTask(page, main, { important: true, estimateMinutes: 25, areaId: personal });
+  await triageTask(page, main, {
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+    areaId: personal,
+  });
   await editTask(page, main, {
     notes: 'Ask for a morning slot. The gate code is on the last invoice.',
     availableFrom: { date: today },
@@ -50,27 +62,27 @@ const seed = async (page: Page): Promise<Seeded> => {
   });
   await seedTask(page, {
     title: 'Find the boiler model number',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 5,
     areaId: personal,
   });
   const radiators = await seedTask(page, {
     title: 'Bleed the radiators',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     areaId: personal,
   });
   await addBlocker(page, radiators, main);
   const overdue = await seedTask(page, {
     title: 'Renew the parking permit',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 15,
     areaId: personal,
     due: { date: addDays(today, -1), time: '09:00' },
   });
   await seedTask(page, {
     title: 'Send the quarterly report',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 120,
     areaId: work,
   });

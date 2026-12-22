@@ -97,7 +97,7 @@
                 "fontSize": "{type-scale.font-size-reason}",
                 "lineHeight": "{type-scale.line-height-reason}",
                 "fontWeight": 400,
-                "sample": "Latest start 14:30 · important",
+                "sample": "Latest start 14:30",
                 "usage": "The one-line reason under a Task title, and metadata (Facts, dates, counts in words). Always ink-muted. As large as body, so it reads at a glance; weight and colour keep it below the title."
               },
               {

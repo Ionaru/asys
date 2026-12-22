@@ -129,7 +129,7 @@ describe('conversion helpers', () => {
     availableFrom: null,
     due: null,
     estimateMinutes: null,
-    important: null,
+    importance: null,
     voice: null,
     privacy: 'hidden',
     dueMoveCount: 0,

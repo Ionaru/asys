@@ -25,7 +25,7 @@ import {
   logProgress,
   triageTask,
 } from './task-commands';
-import { TaskKind } from '../task/task';
+import { Importance, TaskKind } from '../task/task';
 
 const now = Date.parse('2026-10-14T08:00:00.000Z');
 
@@ -90,7 +90,7 @@ describe('captureTask', () => {
             availableFrom: null,
             due: null,
             estimateMinutes: null,
-            important: null,
+            importance: null,
             voice: null,
             privacy: null,
             dueMoveCount: 0,
@@ -177,7 +177,7 @@ describe('captureTask', () => {
 });
 
 describe('triageTask', () => {
-  const inbox = aTask({ id: 't1', important: null, estimateMinutes: null, version: 1 });
+  const inbox = aTask({ id: 't1', importance: null, estimateMinutes: null, version: 1 });
   const triage = (
     task: Task | undefined,
     extra: Record<string, unknown> = {},
@@ -185,13 +185,24 @@ describe('triageTask', () => {
   ) =>
     triageTask(
       aState({ tasks: task ? [task] : [], areas }),
-      { _tag: CommandTag.TriageTask, taskId: 't1', important: true, estimateMinutes: 15, ...extra },
+      {
+        _tag: CommandTag.TriageTask,
+        taskId: 't1',
+        importance: Importance.Normal,
+        estimateMinutes: 15,
+        ...extra,
+      },
       now,
     );
 
   it('sets importance and estimate, bumps the version and leaves other fields alone', () => {
     const after = taskAfter(triage(inbox));
-    expect(after).toEqual({ ...inbox, important: true, estimateMinutes: 15, version: 2 });
+    expect(after).toEqual({
+      ...inbox,
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+      version: 2,
+    });
   });
 
   it('returns exactly one task put change keyed by the Task id', () => {
@@ -200,7 +211,7 @@ describe('triageTask', () => {
         entity: ChangeEntity.Task,
         op: ChangeOp.Put,
         id: 't1',
-        after: { ...inbox, important: true, estimateMinutes: 15, version: 2 },
+        after: { ...inbox, importance: Importance.Normal, estimateMinutes: 15, version: 2 },
       },
     ]);
   });
@@ -243,12 +254,12 @@ describe('triageTask', () => {
   });
 
   it('keeps the Area when areaId is absent', () => {
-    const inWork = aTask({ id: 't1', areaId: 'work', important: null });
+    const inWork = aTask({ id: 't1', areaId: 'work', importance: null });
     expect(taskAfter(triage(inWork)).areaId).toBe('work');
   });
 
   it('keeps the Area when areaId is explicitly undefined', () => {
-    const inWork = aTask({ id: 't1', areaId: 'work', important: null });
+    const inWork = aTask({ id: 't1', areaId: 'work', importance: null });
     expect(taskAfter(triage(inWork, { areaId: undefined })).areaId).toBe('work');
   });
 
@@ -262,22 +273,37 @@ describe('triageTask', () => {
   });
 
   it('allows triaging an already triaged Task again', () => {
-    const triaged = aTask({ id: 't1', important: false, estimateMinutes: 60, version: 4 });
+    const triaged = aTask({
+      id: 't1',
+      importance: Importance.Low,
+      estimateMinutes: 60,
+      version: 4,
+    });
     expect(taskAfter(triage(triaged))).toEqual({
       ...triaged,
-      important: true,
+      importance: Importance.Normal,
       estimateMinutes: 15,
       version: 5,
     });
   });
 
   it('is Applied with no changes when the values equal the current ones', () => {
-    const same = aTask({ id: 't1', important: true, estimateMinutes: 15, version: 3 });
+    const same = aTask({
+      id: 't1',
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+      version: 3,
+    });
     expect(triage(same)).toEqual({ _tag: TransitionResultTag.Applied, changes: [] });
   });
 
   it('is Applied with no changes when the Area is also unchanged', () => {
-    const same = aTask({ id: 't1', important: true, estimateMinutes: 15, areaId: 'work' });
+    const same = aTask({
+      id: 't1',
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+      areaId: 'work',
+    });
     expect(triage(same, { areaId: 'work' }, [anArea({ id: 'work' })])).toEqual({
       _tag: TransitionResultTag.Applied,
       changes: [],
@@ -292,7 +318,7 @@ describe('triageTask', () => {
       availableFrom: { date: '2026-10-10' },
       due: { date: '2026-10-19', time: '17:00' },
       dueMoveCount: 1,
-      important: null,
+      importance: null,
       estimateMinutes: null,
       version: 1,
     });
@@ -341,7 +367,7 @@ describe('triageTask', () => {
         availableFrom: { date: '2026-10-15' },
         due: { date: '2026-10-31', time: '12:00' },
         areaId: 'work',
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 15,
         version: 2,
       });
@@ -349,7 +375,12 @@ describe('triageTask', () => {
 
     it('leaves absent fields alone', () => {
       const after = taskAfter(triage(dated));
-      expect(after).toEqual({ ...dated, important: true, estimateMinutes: 15, version: 2 });
+      expect(after).toEqual({
+        ...dated,
+        importance: Importance.Normal,
+        estimateMinutes: 15,
+        version: 2,
+      });
     });
 
     it('leaves fields that are explicitly undefined alone', () => {
@@ -361,7 +392,12 @@ describe('triageTask', () => {
           due: undefined,
         }),
       );
-      expect(after).toEqual({ ...dated, important: true, estimateMinutes: 15, version: 2 });
+      expect(after).toEqual({
+        ...dated,
+        importance: Importance.Normal,
+        estimateMinutes: 15,
+        version: 2,
+      });
     });
 
     it('is Applied with no changes when the carried fields equal the current ones', () => {
@@ -370,7 +406,7 @@ describe('triageTask', () => {
         title: 'Old',
         notes: 'old notes',
         due: { date: '2026-10-19' },
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 15,
       });
       expect(
@@ -520,7 +556,7 @@ describe('expect', () => {
       {
         _tag: CommandTag.TriageTask,
         taskId: 't1',
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 5,
         expect: { version: 1 },
       },
@@ -756,11 +792,11 @@ describe('editTask validation', () => {
   });
 
   it('clears importance with null', () => {
-    expect(taskAfter(edit(t1, { important: null })).important).toBeNull();
+    expect(taskAfter(edit(t1, { importance: null })).importance).toBeNull();
   });
 
-  it('sets importance to false', () => {
-    expect(taskAfter(edit(t1, { important: false })).important).toBe(false);
+  it('sets importance to Low', () => {
+    expect(taskAfter(edit(t1, { importance: Importance.Low })).importance).toBe(Importance.Low);
   });
 
   it('is Applied with no changes for an empty patch', () => {
@@ -1030,7 +1066,7 @@ describe('purity', () => {
       {
         _tag: CommandTag.TriageTask,
         taskId: 't1',
-        important: false,
+        importance: Importance.Low,
         estimateMinutes: 9,
         areaId: null,
       },

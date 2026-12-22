@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCommand,
   completeTask,
+  Importance,
   isOverdue,
   ChangeEntity,
   ChangeOp,
@@ -25,7 +26,7 @@ describe('S8 Year-end leave balance', () => {
       id: REVIEW,
       due: { date: '2026-11-08' },
       estimateMinutes: 30,
-      important: true,
+      importance: Importance.Normal,
     });
     const now = Date.parse('2026-11-05T09:00:00.000Z');
 

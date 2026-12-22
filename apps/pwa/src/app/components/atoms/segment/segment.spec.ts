@@ -17,7 +17,7 @@ import { Segment } from './segment';
       [disabled]="disabled()"
       (click)="clicks.update((n) => n + 1)"
     >
-      Important
+      High
     </button>
   `,
 })
@@ -57,7 +57,7 @@ describe('Segment', () => {
     expect(button().classList.contains('asys-segment--stacked')).toBe(false);
     expect(button().getAttribute('type')).toBe('button');
     expect(button().getAttribute('aria-pressed')).toBe('false');
-    expect(button().textContent?.trim()).toBe('Important');
+    expect(button().textContent?.trim()).toBe('High');
   });
 
   it('sets aria-pressed from pressed and does not change it on a click', async () => {

@@ -6,9 +6,8 @@ import { aLink, aTask, anArea, AMS, AMS_SETTINGS } from '../../test/builders';
 import { seedAreas } from '../area';
 import {
   deadlineIndex,
+  Importance,
   isOverdue,
-  Quadrant,
-  quadrant,
   TaskStatus,
   type BlockerLink,
   type Task,
@@ -38,7 +37,7 @@ describe('explainTask for a Task that is not Open', () => {
 
 describe('explainTask for an Inbox Task', () => {
   it.each([
-    ['no importance', { important: null }],
+    ['no importance', { importance: null }],
     ['no Estimate', { estimateMinutes: null }],
   ])('explains an Open Task with %s as Inbox', (_name, overrides) => {
     expect(explain(aTask({ id: 'x', ...overrides }))).toEqual({ _tag: TaskExplanationTag.Inbox });
@@ -46,10 +45,10 @@ describe('explainTask for an Inbox Task', () => {
 });
 
 describe('explainTask for an Available Task', () => {
-  it('gives an important Task with a Due its reason and Latest start text', () => {
+  it('gives a Task with a near Due its reason and Latest start text', () => {
     const big = aTask({
       id: 'big',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-15', time: '12:00' },
       estimateMinutes: 30,
     });
@@ -57,18 +56,18 @@ describe('explainTask for an Available Task', () => {
       _tag: TaskExplanationTag.Available,
       reason: {
         overdue: false,
-        quadrant: Quadrant.Do,
         urgent: true,
+        importance: Importance.Normal,
         latestStart: at('2026-10-15T09:30:00.000Z'),
       },
-      reasonText: 'Latest start tomorrow 11:30 · important',
+      reasonText: 'Latest start tomorrow 11:30',
     });
   });
 
   it('gives an Overdue Task the Due text', () => {
     const late = aTask({
       id: 'late',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-13', time: '17:00' },
       estimateMinutes: 10,
     });
@@ -78,14 +77,19 @@ describe('explainTask for an Available Task', () => {
       reasonText: 'Due yesterday 17:00',
     });
     expect(explanation).toMatchObject({
-      reason: { overdue: true, quadrant: Quadrant.Delegate },
+      reason: { overdue: true, urgent: true, importance: Importance.Low },
     });
   });
 
   it('gives a Task without a Due the No Due text', () => {
-    expect(explain(aTask({ id: 'open', important: false, due: null }))).toEqual({
+    expect(explain(aTask({ id: 'open', importance: Importance.Low, due: null }))).toEqual({
       _tag: TaskExplanationTag.Available,
-      reason: { overdue: false, quadrant: Quadrant.Drop, urgent: false, latestStart: null },
+      reason: {
+        overdue: false,
+        urgent: false,
+        importance: Importance.Low,
+        latestStart: null,
+      },
       reasonText: 'No Due',
     });
   });
@@ -93,7 +97,7 @@ describe('explainTask for an Available Task', () => {
   it('uses the Latest start a Task inherits from the Task it blocks', () => {
     const design = aTask({
       id: 'Design card image',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-19', time: '17:00' },
       estimateMinutes: 20,
     });
@@ -105,7 +109,7 @@ describe('explainTask for an Available Task', () => {
     const explanation = explain(design, [order, design], [aLink(order.id, design.id)]);
     expect(explanation).toMatchObject({
       _tag: TaskExplanationTag.Available,
-      reason: { latestStart: at('2026-10-19T09:25:00.000Z'), quadrant: Quadrant.Plan },
+      reason: { latestStart: at('2026-10-19T09:25:00.000Z'), urgent: false },
     });
   });
 });
@@ -137,8 +141,8 @@ describe('explainTask for a Waiting Task', () => {
       _tag: TaskExplanationTag.Waiting,
       reason: {
         overdue: false,
-        quadrant: Quadrant.Plan,
         urgent: false,
+        importance: Importance.Normal,
         latestStart: null,
       },
       reasons: [
@@ -149,16 +153,16 @@ describe('explainTask for a Waiting Task', () => {
     });
   });
 
-  it('gives an important Task with a near Due that waits for a blocker the Do Quadrant', () => {
+  it('gives a Task with a near Due that waits for a blocker an urgent Reason', () => {
     const urgent = aTask({
       id: 'urgent',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-15', time: '12:00' },
       estimateMinutes: 30,
     });
     const explanation = explain(urgent, [urgent, before], [aLink('urgent', 'before')]);
     expect(explanation._tag).toBe(TaskExplanationTag.Waiting);
-    expect(explanation).toMatchObject({ reason: { quadrant: Quadrant.Do, urgent: true } });
+    expect(explanation).toMatchObject({ reason: { urgent: true } });
   });
 });
 
@@ -182,7 +186,7 @@ describe('explainTask inputs', () => {
     const explanation = explain(edited, [stored]);
     expect(explanation).toMatchObject({
       _tag: TaskExplanationTag.Available,
-      reason: { urgent: true, quadrant: Quadrant.Do, latestStart: at('2026-10-15T09:30:00.000Z') },
+      reason: { urgent: true, latestStart: at('2026-10-15T09:30:00.000Z') },
     });
   });
 
@@ -216,7 +220,7 @@ describe('explainTask parity with pick', () => {
       }),
       { nil: null },
     ),
-    important: fc.constantFrom(true, false, null),
+    importance: fc.constantFrom(Importance.High, Importance.Normal, Importance.Low, null),
     estimateMinutes: fc.option(fc.integer({ min: 1, max: 600 }), { nil: null }),
     status: fc.constantFrom(
       TaskStatus.Open,
@@ -262,8 +266,8 @@ describe('explainTask parity with pick', () => {
           );
           return {
             overdue: isOverdue(task, now, AMS),
-            quadrant: quadrant(task.important === true, urgent),
             urgent,
+            importance: task.importance ?? Importance.Low,
             latestStart: start,
           };
         };

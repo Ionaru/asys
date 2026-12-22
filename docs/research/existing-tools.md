@@ -35,7 +35,7 @@ Each idea names its source in the research evidence. Its status is checked again
 ### Importance, Urgency and Quadrants
 
 - **Amazing Marvin and TickTick, Eisenhower matrix.** Marvin places items in four quadrants with urgency derived from due and end dates; TickTick fills its quadrants from rules with configurable time windows. ([Marvin](https://help.amazingmarvin.com/en/articles/3750593-eisenhower-matrix), [TickTick rules](https://help.ticktick.com/articles/7055782040439881728))
-  In ASYS: **Urgency** is derived from the **Latest start** and the **Urgency window**, and the **Quadrant** combines it with **Importance**.
+  In ASYS: **Urgency** is derived from the **Latest start** and the **Urgency window**, and **Importance** is set by hand at three levels. The two stay apart, so ASYS has no quadrant: Now ranks by Urgency first and then by Importance.
   **Already in the design**, and further: Urgency follows the **Effective due** through the chain of blocked Tasks.
 
 ### Playbooks and Occasions

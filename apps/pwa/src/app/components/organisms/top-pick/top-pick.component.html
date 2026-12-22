@@ -18,9 +18,8 @@
     </a>
   </h2>
   <p class="asys-top-pick__reason">
-    @if (reasonParts(); as parts) {
-      <span class="asys-danger-text">{{ parts.fact }}</span
-      ><ng-container>{{ parts.rest }}</ng-container>
+    @if (overdue()) {
+      <span class="asys-danger-text">{{ reason() }}</span>
     } @else {
       <ng-container>{{ reason() }}</ng-container>
     }
@@ -32,7 +31,7 @@
     @if (area() !== null) {
       <li asys-fact [icon]="Icons.Folder" label="Area:">{{ area() }}</li>
     }
-    <li asys-quadrant-label [quadrant]="quadrant()"></li>
+    <li asys-importance-label [importance]="importance()"></li>
   </ul>
   <div class="asys-top-pick__actions">
     @if (completed()) {

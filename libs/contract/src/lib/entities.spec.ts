@@ -2,6 +2,7 @@
 
 import { Schema } from 'effect';
 import {
+  Importance,
   PERSONAL_ACTIVE_HOURS,
   Palette,
   Privacy,
@@ -32,7 +33,7 @@ const fullTask: Task = {
   availableFrom: { date: '2026-12-14' },
   due: { date: '2026-12-15', time: '10:00' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: Voice.OutLoud,
   privacy: Privacy.Hidden,
   dueMoveCount: 0,
@@ -47,7 +48,7 @@ const nullTask: Task = {
   availableFrom: null,
   due: null,
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   closedAt: null,

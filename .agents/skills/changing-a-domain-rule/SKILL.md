@@ -1,7 +1,7 @@
 ---
 # SPDX-License-Identifier: EUPL-1.2
 name: changing-a-domain-rule
-description: Use when changing how ASYS derives a value (Available, Blocked, Overdue, Urgency, Quadrant, Latest start, Picker ranking, Waiting, Inbox order) or a display format in libs/domain, or when turning a scenario it.todo into a real test.
+description: Use when changing how ASYS derives a value (Available, Blocked, Overdue, Urgency, Importance, Latest start, Picker ranking, Waiting, Inbox order) or a display format in libs/domain, or when turning a scenario it.todo into a real test.
 ---
 
 # Changing a domain rule

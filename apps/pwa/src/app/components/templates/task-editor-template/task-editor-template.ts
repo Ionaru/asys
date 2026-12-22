@@ -14,6 +14,7 @@ import { type FieldTree, FormField } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import {
   type DateSpec,
+  type Importance,
   type LocalDate,
   type TaskExplanation,
   TaskExplanationTag,
@@ -25,7 +26,7 @@ import { Icon, IconName } from '../../atoms/icon/icon';
 import { Input, InputVariant } from '../../atoms/input/input';
 import { SingleLine } from '../../atoms/input/single-line';
 import { Link } from '../../atoms/link/link';
-import { QuadrantLabel } from '../../atoms/quadrant-label/quadrant-label';
+import { ImportanceLabel } from '../../atoms/importance-label/importance-label';
 import { StatusBadge, StatusBadgeStatus } from '../../atoms/status-badge/status-badge';
 import { SyncNote } from '../../atoms/sync-note/sync-note';
 import { Text } from '../../atoms/text/text';
@@ -71,7 +72,7 @@ let nextId = 0;
     LoadState,
     LogProgressForm,
     NgTemplateOutlet,
-    QuadrantLabel,
+    ImportanceLabel,
     RouterLink,
     SegmentedControl,
     Sheet,
@@ -142,7 +143,7 @@ export class TaskEditorTemplate {
   readonly capturedText = input.required<string | null>();
 
   /** The Importance field. */
-  readonly importantField = input.required<FieldTree<boolean | null>>();
+  readonly importanceField = input.required<FieldTree<Importance | null>>();
 
   /** The Estimate field. */
   readonly estimateField = input.required<FieldTree<number | null>>();

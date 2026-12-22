@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { CommandTag, Privacy, TaskStatus, WORK_ACTIVE_HOURS, type Command } from '@asys/domain';
+import {
+  CommandTag,
+  Importance,
+  Privacy,
+  TaskStatus,
+  WORK_ACTIVE_HOURS,
+  type Command,
+} from '@asys/domain';
 
 import { SETTINGS_SUBJECT, commandSubject } from './command-subject';
 
@@ -23,7 +30,7 @@ describe('commandSubject', () => {
       command: {
         _tag: CommandTag.TriageTask,
         taskId: 't2',
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 30,
       },
       expected: 't2',

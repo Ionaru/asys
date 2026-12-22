@@ -20,6 +20,11 @@ export interface DateSpec {
   readonly time?: string;
 }
 
+/** The Importance levels of @asys/domain, by value. */
+export const Importance = { High: 'high', Normal: 'normal', Low: 'low' } as const;
+
+export type ImportanceName = (typeof Importance)[keyof typeof Importance];
+
 export interface TaskPatch {
   readonly title?: string;
   readonly notes?: string;
@@ -27,7 +32,7 @@ export interface TaskPatch {
   readonly availableFrom?: DateSpec | null;
   readonly due?: DateSpec | null;
   readonly estimateMinutes?: number | null;
-  readonly important?: boolean | null;
+  readonly importance?: ImportanceName | null;
 }
 
 /** POSTs one Command and requires it to be Applied. */
@@ -75,7 +80,7 @@ export const triageTask = async (
   page: Page,
   taskId: string,
   input: {
-    important: boolean;
+    importance: ImportanceName;
     estimateMinutes: number;
     areaId?: string;
     title?: string;
@@ -87,7 +92,7 @@ export const triageTask = async (
   await command(page, {
     _tag: 'TriageTask',
     taskId,
-    important: input.important,
+    importance: input.importance,
     estimateMinutes: input.estimateMinutes,
     ...(input.areaId === undefined ? {} : { areaId: input.areaId }),
     ...(input.title === undefined ? {} : { title: input.title }),
@@ -110,7 +115,7 @@ export const seedTask = async (
   page: Page,
   input: {
     title: string;
-    important: boolean;
+    importance: ImportanceName;
     estimateMinutes: number;
     due?: DateSpec;
     areaId?: string;
@@ -123,7 +128,7 @@ export const seedTask = async (
     areaId: input.areaId,
   });
   await triageTask(page, taskId, {
-    important: input.important,
+    importance: input.importance,
     estimateMinutes: input.estimateMinutes,
     areaId: input.areaId,
   });

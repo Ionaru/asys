@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import {
   CommandTag,
   explainTask,
+  Importance,
   type Instant,
   RejectedReason,
   TaskExplanationTag,
@@ -46,7 +47,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -96,15 +97,27 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
 const A = task({
   id: 'a',
   title: 'Alpha',
-  important: null,
+  importance: null,
   estimateMinutes: 25,
   captureText: 'alpha raw text',
   createdAt: 1,
 });
 
-const B = task({ id: 'b', title: 'Bravo', important: true, estimateMinutes: null, createdAt: 2 });
+const B = task({
+  id: 'b',
+  title: 'Bravo',
+  importance: Importance.Normal,
+  estimateMinutes: null,
+  createdAt: 2,
+});
 
-const C = task({ id: 'c', title: 'Charlie', important: null, estimateMinutes: null, createdAt: 3 });
+const C = task({
+  id: 'c',
+  title: 'Charlie',
+  importance: null,
+  estimateMinutes: null,
+  createdAt: 3,
+});
 
 // Not in the Inbox: open, with both fields set.
 const CALL = task({ id: 't1', title: 'Call Marit', createdAt: 10 });
@@ -114,7 +127,7 @@ const THREE = domainState([A, B, C, CALL]);
 const TRIAGE_A: TriageTask = {
   _tag: CommandTag.TriageTask,
   taskId: 'a',
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 25,
   expect: { status: TaskStatus.Open, version: 1 },
 };
@@ -178,7 +191,7 @@ const setup = async (options: SetupOptions = {}) => {
 
     state.update((current) => (current === null ? current : without(current, heldTask.id)));
   };
-  const triage = vi.fn<(task: Task, command: TriageTask, quadrantWord: string) => void>(hide);
+  const triage = vi.fn<(task: Task, command: TriageTask, importanceWord: string) => void>(hide);
   const drop = vi.fn<(task: Task) => void>(hide);
   const undoWindow = {
     triage,
@@ -235,8 +248,8 @@ const setup = async (options: SetupOptions = {}) => {
     must(el).click();
     await settle();
   };
-  const important = async (value: boolean): Promise<void> => {
-    await click(buttonIn(must(card()), value ? 'Important' : 'Not important'));
+  const setImportance = async (label: 'High' | 'Normal' | 'Low'): Promise<void> => {
+    await click(buttonIn(must(card()), label));
   };
   const estimate = async (label: string): Promise<void> => {
     await click(
@@ -339,7 +352,7 @@ const setup = async (options: SetupOptions = {}) => {
     reviews,
     dismissButton,
     click,
-    important,
+    setImportance,
     estimate,
     pressedEstimate,
     pressedImportance,
@@ -453,15 +466,15 @@ describe('Inbox', () => {
     it('starts the draft from the stored Task', async () => {
       const { pressedImportance, pressedEstimate } = await setup({ state: domainState([B, C]) });
 
-      expect(pressedImportance()).toBe('Important');
+      expect(pressedImportance()).toBe('Normal');
       expect(pressedEstimate()).toBeNull();
     });
 
     it('lets fields the person did not change follow the store', async () => {
-      const { state, settle, important, titleField, pressedImportance, pressedEstimate } =
+      const { state, settle, setImportance, titleField, pressedImportance, pressedEstimate } =
         await setup();
 
-      await important(false);
+      await setImportance('Low');
       state.set(
         domainState([{ ...A, title: 'Alpha renamed', estimateMinutes: 45, version: 2 }, B]),
       );
@@ -469,7 +482,7 @@ describe('Inbox', () => {
 
       expect(titleField().value).toBe('Alpha renamed');
       expect(pressedEstimate()).toBe('45 min');
-      expect(pressedImportance()).toBe('Not important');
+      expect(pressedImportance()).toBe('Low');
     });
 
     it('keeps a changed field over the store', async () => {
@@ -513,14 +526,14 @@ describe('Inbox', () => {
 
   describe('the reason preview', () => {
     it('asks for what is missing, then shows what Now would say', async () => {
-      const { root, hint, important, text, triageButton } = await setup();
+      const { root, hint, setImportance, text, triageButton } = await setup();
 
       expect(text(hint())).toBe('Pick an Importance to triage.');
       expect(text(triageButton())).toBe('Triage');
 
-      await important(true);
+      await setImportance('Normal');
 
-      const preview = { ...A, important: true };
+      const preview = { ...A, importance: Importance.Normal };
       const explanation = explainTask(
         preview,
         [preview, B, C, CALL],
@@ -535,21 +548,81 @@ describe('Inbox', () => {
       const line = must(root().querySelector('p.asys-triage__reason'));
 
       expect(hint()).toBeNull();
-      expect(text(line)).toContain(explanation.reasonText);
-      expect(text(line.querySelector('asys-quadrant-label'))).toBe('Quadrant: Plan');
-      expect(text(triageButton())).toBe('Triage as Plan');
+      expect(explanation.reasonText).toBe('No Due');
+      expect(text(line)).toContain('No Due');
+      expect(text(line)).not.toContain('important');
+      expect(text(line.querySelector('asys-importance-label'))).toBe('Importance: Normal');
+      expect(text(triageButton())).toBe('Triage');
     });
 
-    it('previews the dates on the card', async () => {
-      const { root, state, settle, important, text } = await setup({ state: domainState([A]) });
+    it.each(['High', 'Normal', 'Low'] as const)(
+      'shows the strong %s label and keeps the button at Triage',
+      async (word) => {
+        const { root, hint, setImportance, pressedImportance, text, triageButton } = await setup();
 
-      state.set(domainState([{ ...A, due: { date: '2026-10-05' } }]));
+        await setImportance(word);
+
+        const label = must(root().querySelector('p.asys-triage__reason asys-importance-label'));
+
+        expect(hint()).toBeNull();
+        expect(pressedImportance()).toBe(word);
+        expect(label.classList.contains('asys-importance--strong')).toBe(true);
+        expect(text(label)).toBe(`Importance: ${word}`);
+        expect(text(triageButton())).toBe('Triage');
+      },
+    );
+
+    it('keeps the hint and Triage while the Estimate is missing', async () => {
+      const { root, hint, setImportance, text, triageButton } = await setup({
+        state: domainState([B]),
+      });
+
+      await setImportance('High');
+
+      expect(text(hint())).toBe('Pick an Estimate to triage.');
+      expect(root().querySelector('p.asys-triage__reason')).toBeNull();
+      expect(text(triageButton())).toBe('Triage');
+    });
+
+    it('presses no level and asks for both on a Task without either', async () => {
+      const { hint, pressedImportance, text, triageButton } = await setup({
+        state: domainState([C]),
+      });
+
+      expect(pressedImportance()).toBeNull();
+      expect(text(hint())).toBe('Pick an Importance and an Estimate to triage.');
+      expect(text(triageButton())).toBe('Triage');
+    });
+
+    it('previews the dates on the card, which leave the level as it is', async () => {
+      const { root, state, settle, setImportance, text } = await setup({
+        state: domainState([A]),
+      });
+      const due = { date: '2026-10-05' };
+
+      state.set(domainState([{ ...A, due }]));
       await settle();
-      await important(true);
+      await setImportance('Normal');
 
-      expect(text(root().querySelector('p.asys-triage__reason asys-quadrant-label'))).toBe(
-        'Quadrant: Do',
+      const preview = { ...A, due, importance: Importance.Normal };
+      const explanation = explainTask(
+        preview,
+        [preview],
+        [],
+        { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+        T0,
       );
+
+      expect(explanation._tag).toBe(TaskExplanationTag.Available);
+      if (explanation._tag !== TaskExplanationTag.Available) return;
+
+      const line = must(root().querySelector('p.asys-triage__reason'));
+
+      // Due tomorrow without a time, so the end of that day, less the 25 minute Estimate.
+      expect(explanation.reasonText).toBe('Latest start tomorrow 23:35');
+      expect(text(line)).toContain('Latest start tomorrow 23:35');
+      expect(text(line)).not.toContain('important');
+      expect(text(line.querySelector('asys-importance-label'))).toBe('Importance: Normal');
     });
   });
 
@@ -576,28 +649,35 @@ describe('Inbox', () => {
       expect(hint()?.classList.contains('asys-triage__hint--missing')).toBe(false);
     });
 
-    it('holds a TriageTask through the Undo window with the Quadrant word', async () => {
-      const { click, triageButton, important, triage, send } = await setup();
+    it.each([
+      ['High', Importance.High],
+      ['Normal', Importance.Normal],
+      ['Low', Importance.Low],
+    ] as const)(
+      'holds a TriageTask with %s through the Undo window with that word',
+      async (label, level) => {
+        const { click, triageButton, setImportance, triage, send } = await setup();
 
-      await important(true);
-      await click(triageButton());
+        await setImportance(label);
+        await click(triageButton());
 
-      expect(triage).toHaveBeenCalledOnce();
+        expect(triage).toHaveBeenCalledOnce();
 
-      const [heldTask, command, word] = must(triage.mock.calls[0]);
+        const [heldTask, command, word] = must(triage.mock.calls[0]);
 
-      expect(heldTask.id).toBe('a');
-      expect(command).toEqual(TRIAGE_A);
-      expect(word).toBe('Plan');
-      expect(send).not.toHaveBeenCalled();
-    });
+        expect(heldTask.id).toBe('a');
+        expect(command).toEqual({ ...TRIAGE_A, importance: level });
+        expect(word).toBe(label);
+        expect(send).not.toHaveBeenCalled();
+      },
+    );
 
     it('carries the card’s edits, and names the Task by its new title', async () => {
-      const { click, triageButton, important, estimate, typeTitle, chooseArea, triage } =
+      const { click, triageButton, setImportance, estimate, typeTitle, chooseArea, triage } =
         await setup({ state: domainState([A], { areas: [area('a1', 'Work')] }) });
 
       await typeTitle('  Alpha, sharper ');
-      await important(false);
+      await setImportance('Low');
       await estimate('5 min');
       await chooseArea('Work');
       await click(triageButton());
@@ -606,7 +686,7 @@ describe('Inbox', () => {
 
       expect(command).toEqual({
         ...TRIAGE_A,
-        important: false,
+        importance: Importance.Low,
         estimateMinutes: 5,
         title: 'Alpha, sharper',
         areaId: 'a1',
@@ -615,9 +695,9 @@ describe('Inbox', () => {
     });
 
     it('moves on to the next card and focuses it, not its Title', async () => {
-      const { click, triageButton, important, section, progress, titleField } = await setup();
+      const { click, triageButton, setImportance, section, progress, titleField } = await setup();
 
-      await important(true);
+      await setImportance('Normal');
       await click(triageButton());
 
       expect(titleField().value).toBe('Bravo');
@@ -627,11 +707,11 @@ describe('Inbox', () => {
     });
 
     it('focuses the heading and shows the empty card once the last Task is triaged', async () => {
-      const { click, triageButton, important, heading, root, text } = await setup({
+      const { click, triageButton, setImportance, heading, root, text } = await setup({
         state: domainState([A]),
       });
 
-      await important(true);
+      await setImportance('Normal');
       await click(triageButton());
 
       expect(document.activeElement).toBe(heading());
@@ -641,9 +721,9 @@ describe('Inbox', () => {
     });
 
     it('ignores a Triage for a Task that is not the card’s', async () => {
-      const { important, template, settle, triage, send } = await setup();
+      const { setImportance, template, settle, triage, send } = await setup();
 
-      await important(true);
+      await setImportance('Normal');
       template().triage.emit('b');
       await settle();
 
@@ -652,9 +732,9 @@ describe('Inbox', () => {
     });
 
     it('does nothing while the card is busy', async () => {
-      const { awaitingSync, settle, important, triageButton, triage } = await setup();
+      const { awaitingSync, settle, setImportance, triageButton, triage } = await setup();
 
-      await important(true);
+      await setImportance('Normal');
       awaitingSync.set(new Set(['a']));
       await settle();
       triageButton().click();
@@ -707,10 +787,10 @@ describe('Inbox', () => {
 
   describe('a visit', () => {
     it('counts handled Tasks until an Undo brings one back', async () => {
-      const { click, barButton, triageButton, important, progress, titleField, undo } =
+      const { click, barButton, triageButton, setImportance, progress, titleField, undo } =
         await setup();
 
-      await important(true);
+      await setImportance('Normal');
       await click(triageButton());
 
       expect(progress()).toBe('2 of 3');
@@ -727,11 +807,11 @@ describe('Inbox', () => {
     });
 
     it('brings a Task back after an Undo as the person left it', async () => {
-      const { click, triageButton, important, typeTitle, titleField, undo, pressedImportance } =
+      const { click, triageButton, setImportance, typeTitle, titleField, undo, pressedImportance } =
         await setup();
 
       await typeTitle('Alpha, mine');
-      await important(false);
+      await setImportance('Low');
       await click(triageButton());
 
       expect(titleField().value).toBe('Bravo');
@@ -739,7 +819,7 @@ describe('Inbox', () => {
       await undo();
 
       expect(titleField().value).toBe('Alpha, mine');
-      expect(pressedImportance()).toBe('Not important');
+      expect(pressedImportance()).toBe('Low');
     });
 
     it('says how many were triaged once the Inbox is empty', async () => {
@@ -800,14 +880,14 @@ describe('Inbox', () => {
       const s = await setup();
 
       await s.typeTitle('Alpha, mine');
-      await s.important(true);
+      await s.setImportance('Normal');
       await openEditor(s);
 
       expect(s.send).toHaveBeenCalledExactlyOnceWith(
         {
           _tag: CommandTag.EditTask,
           taskId: 'a',
-          patch: { title: 'Alpha, mine', important: true },
+          patch: { title: 'Alpha, mine', importance: Importance.Normal },
           expect: { status: TaskStatus.Open },
         },
         'key-1',
@@ -834,14 +914,14 @@ describe('Inbox', () => {
       const s = await setup();
 
       await s.typeTitle('  ');
-      await s.important(true);
+      await s.setImportance('Normal');
       await openEditor(s);
 
       expect(s.send).toHaveBeenCalledExactlyOnceWith(
         {
           _tag: CommandTag.EditTask,
           taskId: 'a',
-          patch: { important: true },
+          patch: { importance: Importance.Normal },
           expect: { status: TaskStatus.Open },
         },
         'key-1',
@@ -996,14 +1076,14 @@ describe('Inbox', () => {
     const WITH_AREAS = domainState([A, B], { areas: [area('a1', 'Work'), area('a2', 'Personal')] });
 
     it('proposes the one Current Area and sends it', async () => {
-      const { shownArea, important, click, triageButton, triage } = await setup({
+      const { shownArea, setImportance, click, triageButton, triage } = await setup({
         state: WITH_AREAS,
         currentArea: { areaIds: ['a1'], picked: false },
       });
 
       expect(shownArea()).toContain('Work');
 
-      await important(true);
+      await setImportance('Normal');
       await click(triageButton());
 
       expect(must(triage.mock.calls[0])[1]).toEqual({ ...TRIAGE_A, areaId: 'a1' });
@@ -1015,14 +1095,14 @@ describe('Inbox', () => {
     ] satisfies [string, CurrentArea | null][])(
       'proposes nothing with %s',
       async (_name, currentArea) => {
-        const { shownArea, important, click, triageButton, triage } = await setup({
+        const { shownArea, setImportance, click, triageButton, triage } = await setup({
           state: WITH_AREAS,
           currentArea,
         });
 
         expect(shownArea()).toContain('No Area');
 
-        await important(true);
+        await setImportance('Normal');
         await click(triageButton());
 
         expect(must(triage.mock.calls[0])[1]).toEqual(TRIAGE_A);
@@ -1051,12 +1131,12 @@ describe('Inbox', () => {
     });
 
     it('sends no Area when the person chooses No Area', async () => {
-      const { chooseArea, important, click, triageButton, triage } = await setup({
+      const { chooseArea, setImportance, click, triageButton, triage } = await setup({
         state: WITH_AREAS,
         currentArea: { areaIds: ['a1'], picked: false },
       });
 
-      await important(true);
+      await setImportance('Normal');
       await chooseArea('No Area');
       await click(triageButton());
 

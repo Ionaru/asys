@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './support/fixtures.ts';
-import { captureTask, seedTask } from './support/seed.ts';
+import { captureTask, Importance, seedTask } from './support/seed.ts';
 
 interface Named {
   name: string;
@@ -229,7 +229,11 @@ test('moves only the mark between tabs, leaving the glyphs and the Inbox count i
 test('opens the top pick with Push and moves its title, then goes back with Pop', async ({
   page,
 }) => {
-  await seedTask(page, { title: 'Send the report', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Send the report',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
 
   const topPick = page.locator('article.asys-top-pick');
@@ -283,8 +287,16 @@ test('opens the top pick with Push and moves its title, then goes back with Pop'
 });
 
 test("moves a ranked row's title into the editor", async ({ page }) => {
-  await seedTask(page, { title: 'Plan the year', important: true, estimateMinutes: 25 });
-  await seedTask(page, { title: 'Water the plants', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Plan the year',
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+  });
+  await seedTask(page, {
+    title: 'Water the plants',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
 
   const row = page.locator('a.asys-task-row');
@@ -309,7 +321,11 @@ test("moves a ranked row's title into the editor", async ({ page }) => {
 });
 
 test("goes back from the editor's Done without a morph", async ({ page }) => {
-  await seedTask(page, { title: 'Send the report', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Send the report',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
 
   const topPick = page.locator('article.asys-top-pick');
@@ -329,7 +345,11 @@ test("goes back from the editor's Done without a morph", async ({ page }) => {
 });
 
 test("captures the Undo bar on the editor's Done Pop", async ({ page }) => {
-  await seedTask(page, { title: 'Send the report', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Send the report',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
 
   let before = await recordCount(page);

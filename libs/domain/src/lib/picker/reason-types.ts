@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-import type { BlockedBy, Quadrant } from '../task';
+import type { BlockedBy, Importance } from '../task';
 import type { Instant } from '../time';
 
 export enum ExclusionReasonTag {
@@ -17,7 +17,7 @@ export type ExclusionReason = NotYetAvailable | BlockedBy;
 
 export interface Reason {
   readonly overdue: boolean;
-  readonly quadrant: Quadrant;
   readonly urgent: boolean;
+  readonly importance: Importance;
   readonly latestStart: Instant | null;
 }

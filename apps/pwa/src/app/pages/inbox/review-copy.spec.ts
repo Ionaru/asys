@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   TaskKind,
   TaskStatus,
@@ -32,7 +33,7 @@ const task = (id: string, title: string): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -85,7 +86,7 @@ describe('reviewCopy', () => {
         {
           _tag: CommandTag.TriageTask,
           taskId: 't1',
-          important: true,
+          importance: Importance.Normal,
           estimateMinutes: 30,
           expect: { status: 'open' },
         },

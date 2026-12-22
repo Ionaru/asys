@@ -8,8 +8,10 @@ import {
   ChangeOp,
   type Command,
   type DomainState,
+  Importance,
   NotApplicableReason,
   RejectedReason,
+  type Task,
 } from '@asys/domain';
 
 import { Api } from '../../../generated/api/api';
@@ -72,10 +74,27 @@ export const isRetryable = (tag: CommandOutcomeTag): boolean =>
 /** Reads a palette an older server leaves out as null, so a cached new PWA survives a rollback. */
 const withPalette = (area: Area): Area => ({ ...area, palette: area.palette ?? null });
 
-const withAreaPalette = (entry: ChangeEntry): ChangeEntry =>
-  entry.entity === ChangeEntity.Area && entry.op === ChangeOp.Put
-    ? { ...entry, after: withPalette(entry.after) }
-    : entry;
+const levelOfImportant = (important: boolean | null | undefined): Importance | null => {
+  if (important === true) return Importance.Normal;
+  return important === false ? Importance.Low : null;
+};
+
+/** Reads the level from the `important` an older server sends instead, for the same reason. */
+const withImportance = (task: Task & { readonly important?: boolean | null }): Task =>
+  task.importance === undefined ? { ...task, importance: levelOfImportant(task.important) } : task;
+
+/** A change as this PWA expects it, whichever release of the server sent it. */
+const upgradeEntry = (entry: ChangeEntry): ChangeEntry => {
+  if (entry.entity === ChangeEntity.Area && entry.op === ChangeOp.Put) {
+    return { ...entry, after: withPalette(entry.after) };
+  }
+
+  if (entry.entity === ChangeEntity.Task && entry.op === ChangeOp.Put) {
+    return { ...entry, after: withImportance(entry.after) };
+  }
+
+  return entry;
+};
 
 /** Reads the working-set data and submits commands. Never rejects, keeps no state. */
 @Service()
@@ -100,7 +119,14 @@ export class DataApi {
 
     return {
       _tag: HttpOutcomeTag.Ok,
-      value: { seq, state: { ...state, areas: state.areas.map(withPalette) } },
+      value: {
+        seq,
+        state: {
+          ...state,
+          tasks: state.tasks.map(withImportance),
+          areas: state.areas.map(withPalette),
+        },
+      },
     };
   }
 
@@ -116,7 +142,7 @@ export class DataApi {
       _tag: HttpOutcomeTag.Ok,
       value: {
         seq: outcome.value.seq,
-        entries: fromWire<ChangeEntry[]>(outcome.value.entries).map(withAreaPalette),
+        entries: fromWire<ChangeEntry[]>(outcome.value.entries).map(upgradeEntry),
       },
     };
   }

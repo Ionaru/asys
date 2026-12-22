@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { CommandTag, type Task, TaskKind, TaskStatus } from '@asys/domain';
+import { CommandTag, Importance, type Task, TaskKind, TaskStatus } from '@asys/domain';
 
 import { draftOf, type TaskDraft } from '../../core/data/task-patch';
 import { triageCommand } from './triage-command';
@@ -15,7 +15,7 @@ const TASK: Task = {
   availableFrom: { date: '2026-10-05' },
   due: { date: '2026-10-09', time: '17:00' },
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -26,7 +26,7 @@ const TASK: Task = {
 
 const chosen = (overrides: Partial<TaskDraft> = {}): TaskDraft => ({
   ...draftOf(TASK),
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 25,
   ...overrides,
 });
@@ -34,7 +34,7 @@ const chosen = (overrides: Partial<TaskDraft> = {}): TaskDraft => ({
 const BARE = {
   _tag: CommandTag.TriageTask,
   taskId: 't1',
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 25,
   expect: { status: TaskStatus.Open, version: 1 },
 };
@@ -42,7 +42,7 @@ const BARE = {
 describe('triageCommand', () => {
   it('is null while Importance or an Estimate is missing', () => {
     expect(triageCommand(TASK, draftOf(TASK))).toBeNull();
-    expect(triageCommand(TASK, chosen({ important: null }))).toBeNull();
+    expect(triageCommand(TASK, chosen({ importance: null }))).toBeNull();
     expect(triageCommand(TASK, chosen({ estimateMinutes: null }))).toBeNull();
   });
 
@@ -53,14 +53,14 @@ describe('triageCommand', () => {
   });
 
   it('carries only Importance, the Estimate and the expectation when nothing else changed', () => {
-    const command = triageCommand(TASK, chosen({ important: false, estimateMinutes: 5 }));
+    const command = triageCommand(TASK, chosen({ importance: Importance.Low, estimateMinutes: 5 }));
 
-    expect(command).toEqual({ ...BARE, important: false, estimateMinutes: 5 });
+    expect(command).toEqual({ ...BARE, importance: Importance.Low, estimateMinutes: 5 });
     expect(Object.keys(command ?? {}).sort()).toEqual([
       '_tag',
       'estimateMinutes',
       'expect',
-      'important',
+      'importance',
       'taskId',
     ]);
   });

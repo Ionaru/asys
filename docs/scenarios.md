@@ -16,7 +16,7 @@ People, company names and email addresses in the examples are invented.
 - Series: Fixed recurrence, monthly, first Tuesday of the month; Role 'Employee' filled by Person Sanne de Vries (email address set). The Series remembers this, so every Occurrence fills the Role without re-picking her.
 - October Occurrence: Occasion 'Monthly 1:1: Sanne de Vries', a day, 2026-10-06, Area People Ops (Active hours weekdays 8 to 18, default Privacy Private).
 - Activity 'Phone call: Sanne de Vries', Anchor the Occasion, Offset 'on the start day at 10:00, 30 min', giving 2026-10-06 10:00-10:30. Busy, not Workable, needs Voice Closed door, Privacy Private, Guest: Sanne de Vries (the Person filling Role 'Employee'); ASYS is the organiser and sends her the Invite.
-- Prep Task 'Prepare talking points', Anchor the call Activity (chained to the Occasion), Offset 'Available from 1 Working day before its start at 09:00, Due end of that day', giving Available from 2026-10-05 09:00, Due 2026-10-05. Estimate 10 min, Importance Important, Privacy Private (mirrored to Google Tasks, title only).
+- Prep Task 'Prepare talking points', Anchor the call Activity (chained to the Occasion), Offset 'Available from 1 Working day before its start at 09:00, Due end of that day', giving Available from 2026-10-05 09:00, Due 2026-10-05. Estimate 10 min, Importance Normal, Privacy Private (mirrored to Google Tasks, title only).
 - One Series per employee: only Tasks can be copied per member of a Group, so each employee's call has its own Series.
 - Notes on the Activity hold what was discussed; anything agreed on the call becomes a Follow-up Task added by hand.
 - No Delegation and no blocked-by links.
@@ -41,8 +41,8 @@ People, company names and email addresses in the examples are invented.
 - Group 'All employees': Google Group all@company.com, no extra Persons, excluding Pieter Smit (a director on that address who is not an employee).
 - Occasion 'Team lunch, 16 Oct 2026', a moment, 2026-10-16 12:30, Area Team (Active hours weekdays 8 to 18, default Privacy Private).
 - Activity 'Team lunch', Anchor the Occasion, Offset 'at the start, 60 min', giving 2026-10-16 12:30-13:30. Busy, not Workable, Privacy Visible (opted in, so colleagues see the title), Guest: Group 'All employees', invited through all@company.com as a whole; ASYS is the organiser. The canteen is noted in its Notes, since Place applies only to Tasks.
-- Prep Task 'Send Slack message to gauge attendees', Anchor the Occasion, Offset 'Available from 3 Working days before the start at 09:00, Due 2 Working days before the start', giving Available from 2026-10-13 09:00, Due 2026-10-14. Estimate 10 min, Importance not Important, Privacy Private; Notes hold the draft message and, later, the manager's tally of replies.
-- Prep Task 'Order lunch', Anchor the Occasion, Offset 'Available from the day before at 08:00, Due on the start day at 10:00', giving Available from 2026-10-15 08:00, Due 2026-10-16 10:00. Estimate 15 min, Importance Important, Privacy Private, blocked by 'Send Slack message to gauge attendees'.
+- Prep Task 'Send Slack message to gauge attendees', Anchor the Occasion, Offset 'Available from 3 Working days before the start at 09:00, Due 2 Working days before the start', giving Available from 2026-10-13 09:00, Due 2026-10-14. Estimate 10 min, Importance Low, Privacy Private; Notes hold the draft message and, later, the manager's tally of replies.
+- Prep Task 'Order lunch', Anchor the Occasion, Offset 'Available from the day before at 08:00, Due on the start day at 10:00', giving Available from 2026-10-15 08:00, Due 2026-10-16 10:00. Estimate 15 min, Importance Normal, Privacy Private, blocked by 'Send Slack message to gauge attendees'.
 - Delegation: 'Order lunch' is Delegated to Role 'Lunch orderer' (Iris de Boer); the Playbook item sets its Check-in to 'same day at 09:30' relative to its Due, giving a Check-in on 2026-10-16 09:30, Privacy Private.
 
 **Acceptance criteria:**
@@ -69,13 +69,13 @@ People, company names and email addresses in the examples are invented.
 **How ASYS models it** (one example run with concrete 2026 dates and times):
 - Playbook 'Employee onboarding', Roles 'New employee' (Person Fatima de Groot, email address set) and 'Office manager' (Person Marieke), filled when the Occasion is created.
 - Occasion 'Onboarding: Fatima de Groot', a day, 2026-09-01, Area People Ops (Active hours weekdays 8 to 18, default Privacy Private).
-- Prep Task 'Order laptop and equipment', Anchor the Occasion, Offset '14 days before the start', Due 2026-08-18. Estimate 30 min, Importance Important, Delegated to Role 'Office manager' (Marieke); Check-in at the default one day before its Due, 2026-08-17.
-- Prep Task 'Request office access badge', Anchor the Occasion, Offset '7 days before the start', Due 2026-08-25. Estimate 30 min, Importance Important.
-- Prep Task 'Set up IT accounts for Fatima', Anchor the 'Administrative tools walkthrough' Activity (chained to the Occasion), Offset '3 Working days before its start', Due 2026-08-27. Estimate 1 h, Importance Important, blocked by both 'Order laptop and equipment' and 'Request office access badge'.
+- Prep Task 'Order laptop and equipment', Anchor the Occasion, Offset '14 days before the start', Due 2026-08-18. Estimate 30 min, Importance Normal, Delegated to Role 'Office manager' (Marieke); Check-in at the default one day before its Due, 2026-08-17.
+- Prep Task 'Request office access badge', Anchor the Occasion, Offset '7 days before the start', Due 2026-08-25. Estimate 30 min, Importance Normal.
+- Prep Task 'Set up IT accounts for Fatima', Anchor the 'Administrative tools walkthrough' Activity (chained to the Occasion), Offset '3 Working days before its start', Due 2026-08-27. Estimate 1 h, Importance Normal, blocked by both 'Order laptop and equipment' and 'Request office access badge'.
 - Activity 'Welcome lunch', Anchor the Occasion, Offset 'on the start day at 12:00, 1 h', giving 2026-09-01 12:00-13:00. Busy, not Workable, Privacy Visible, Guests: Group 'All employees' (all@company.com, invited as a whole) and Fatima de Groot; ASYS is the organiser.
 - Activity 'Picture moment', Offset 'on the start day at 13:00, 15 min', giving 13:00-13:15. Busy, not Workable, Privacy Private, Guest Fatima de Groot.
 - Activity 'Administrative tools walkthrough', Offset 'on the start day at 14:00, 1 h', giving 14:00-15:00. Busy, not Workable, Privacy Private, Guest Fatima de Groot.
-- Task 'Publish LinkedIn welcome post', Anchor the Occasion, Offset 'on the start day', Due 2026-09-01. Estimate 15 min, Importance not Important.
+- Task 'Publish LinkedIn welcome post', Anchor the Occasion, Offset 'on the start day', Due 2026-09-01. Estimate 15 min, Importance Low.
 - Activities 'Call with Fatima after 1 week', 'after 1 month' and 'after 3 months', Anchor the Occasion, Offsets '7 days after the start at 10:00, 15 min', '1 month after the start at 10:00, 15 min' and '3 months after the start at 10:00, 30 min', giving 2026-09-08, 2026-10-01 and 2026-12-01. Busy, not Workable, needs Voice Closed door, Privacy Private, Guest Fatima de Groot. Three separate Offsets rather than a Series, because the intervals differ.
 
 **Acceptance criteria:**
@@ -101,14 +101,14 @@ People, company names and email addresses in the examples are invented.
 **Shape:** The 'Employee offboarding' Playbook creates a one-off Occasion on the agreed last working day, because offboarding happens once per employee; the notice check is a standalone Task done first, since the date is only certain once notice is confirmed.
 
 **How ASYS models it** (one example run with concrete 2026 dates and times):
-- Standalone Task 'Confirm official notice from Tom Bakker', no Anchor, Due 2026-09-04, Area People Ops, Importance Important, Privacy Hidden (not mirrored); Notes hold a link to the HR system. Done on 2026-09-03, after which the User creates the Occasion.
+- Standalone Task 'Confirm official notice from Tom Bakker', no Anchor, Due 2026-09-04, Area People Ops, Importance Normal, Privacy Hidden (not mirrored); Notes hold a link to the HR system. Done on 2026-09-03, after which the User creates the Occasion.
 - Playbook 'Employee offboarding', Roles 'Leaving employee' (Tom Bakker, email address set), 'Office admin' (Marieke) and 'IT admin' (Devon).
 - Occasion 'Offboarding: Tom Bakker', a day, 2026-10-15, Area People Ops (Active hours weekdays 8 to 18, default Privacy Private).
 - Activity 'Exit interview with Tom Bakker', Anchor the Occasion, Offset '7 Working days before the start at 14:00, 45 min', giving 2026-10-06 14:00-14:45. Busy, not Workable, Privacy Private, Guest Tom Bakker; ASYS is the organiser.
 - Prep Task 'Prepare exit interview questions', Anchor the Exit interview, Offset '1 Working day before its start, Due 12:00', giving Due 2026-10-05 12:00. Estimate 20 min.
-- Prep Task 'Buy leaving present', Anchor the Occasion, Offset '10 days before the start', Due 2026-10-05. Estimate 30 min, Importance Important, Delegated to Role 'Office admin' (Marieke); Check-in timing '3 Working days before its Due at 09:00', giving 2026-09-30 09:00.
+- Prep Task 'Buy leaving present', Anchor the Occasion, Offset '10 days before the start', Due 2026-10-05. Estimate 30 min, Importance Normal, Delegated to Role 'Office admin' (Marieke); Check-in timing '3 Working days before its Due at 09:00', giving 2026-09-30 09:00.
 - Activity 'Farewell lunch', Anchor the Occasion, Offset '3 days before the start at 12:00, 1 h 30', giving 2026-10-12 12:00-13:30. Busy, not Workable, Privacy Private, Guest: Group 'Consultancy team' (team@company.com, invited as a whole, Tom among its members).
-- Task 'Collect access tags, equipment and company property', Anchor the Occasion, Offset 'on the start day, Due 17:00', giving Due 2026-10-15 17:00. Estimate 20 min, Importance Important, Delegated to Role 'IT admin' (Devon); Check-in timing 'same day at 15:30'.
+- Task 'Collect access tags, equipment and company property', Anchor the Occasion, Offset 'on the start day, Due 17:00', giving Due 2026-10-15 17:00. Estimate 20 min, Importance Normal, Delegated to Role 'IT admin' (Devon); Check-in timing 'same day at 15:30'.
 - Follow-up 'Disable accounts', Anchor the Occasion, Offset '1 Working day after the start', Due 2026-10-16, Area IT, blocked by 'Collect access tags, equipment and company property'.
 - Follow-up 'Delete accounts', Anchor the Occasion, Offset '90 days after the start', Due 2027-01-13, Area IT, blocked by 'Disable accounts'.
 - Prep Task 'End Tom Bakker's recurring Series', Anchor the Occasion, Offset '1 Working day before the start', Due 2026-10-14; the User ends by hand each Series his Person page lists, such as his monthly 1:1.
@@ -169,10 +169,10 @@ People, company names and email addresses in the examples are invented.
 **How ASYS models it** (one example run with concrete 2026 dates and times):
 - Recruiter Alex Renkema sends an Invite for 2026-10-07 14:00-15:00 to the User and candidate Priya Shah; ASYS imports it as Activity 'Interview: Priya Shah', Busy, not Workable, Area Recruitment (Active hours weekdays 8 to 18, default Privacy Private). It stays read-only, since Alex is its organiser.
 - Playbook 'Candidate interview', Roles 'Candidate' and 'Recruiter', applied to that Activity: matching the Invite's Guests' emails to Persons fills 'Candidate' with Priya Shah and 'Recruiter' with Alex Renkema.
-- Prep Task 'Book interview room', Anchor the Activity, Offset '3 Working days before its start', Due 2026-10-02. Place Office, Estimate 10 min, Importance Important.
+- Prep Task 'Book interview room', Anchor the Activity, Offset '3 Working days before its start', Due 2026-10-02. Place Office, Estimate 10 min, Importance Normal.
 - Prep Task 'Print CV', Anchor the Activity, Offset 'Available from the start day at 08:00, Due 13:30', giving 2026-10-07 08:00-13:30. Place Office, Estimate 5 min.
-- Prep Task 'Prepare interview questions', Anchor the Activity, Offset '1 day before its start, Due 17:00', giving Due 2026-10-06 17:00. Estimate 30 min, Importance Important, linked to Priya Shah; Notes hold the questions.
-- Follow-up 'Fill in scorecard', Anchor the Activity, Offset 'Available from its end, Due same day 18:00', giving 2026-10-07 15:00-18:00. Estimate 15 min, Importance Important; Notes hold the scorecard.
+- Prep Task 'Prepare interview questions', Anchor the Activity, Offset '1 day before its start, Due 17:00', giving Due 2026-10-06 17:00. Estimate 30 min, Importance Normal, linked to Priya Shah; Notes hold the questions.
+- Follow-up 'Fill in scorecard', Anchor the Activity, Offset 'Available from its end, Due same day 18:00', giving 2026-10-07 15:00-18:00. Estimate 15 min, Importance Normal; Notes hold the scorecard.
 - Follow-up 'Give feedback to recruitment', Anchor the Activity, Offset 'Available from the next Working day at 08:00, Due 12:00', giving 2026-10-08 08:00-12:00. Estimate 10 min, linked to Alex Renkema, blocked by 'Fill in scorecard'.
 - All five Tasks are Privacy Private.
 
@@ -229,8 +229,8 @@ People, company names and email addresses in the examples are invented.
 **Shape:** A standalone yearly Task prompts the User to review leave balances by hand, after which the User creates one Task per flagged employee and Delegates it to them, because who needs it is only known after the manual review.
 
 **How ASYS models it** (one example run with concrete 2026 dates and times):
-- Task 'Review leave balances for year-end', no Anchor, Series with Fixed recurrence yearly, Available from 1 November, Due 8 November (2026-11-01 and 2026-11-08). Area Work (Active hours weekdays 8 to 18), Importance Important, Estimate 30 min, Privacy Private; Notes hold a link to the leave system. Done on 2026-11-05, flagging Anna de Vries and Bram Jansen.
-- Task 'Anna de Vries: book remaining leave days before year end', created by hand, no Anchor, Area Work, Importance Important, Estimate 10 min, Due 2026-12-18, Privacy Hidden, linked to Anna de Vries and Delegated to her.
+- Task 'Review leave balances for year-end', no Anchor, Series with Fixed recurrence yearly, Available from 1 November, Due 8 November (2026-11-01 and 2026-11-08). Area Work (Active hours weekdays 8 to 18), Importance Normal, Estimate 30 min, Privacy Private; Notes hold a link to the leave system. Done on 2026-11-05, flagging Anna de Vries and Bram Jansen.
+- Task 'Anna de Vries: book remaining leave days before year end', created by hand, no Anchor, Area Work, Importance Normal, Estimate 10 min, Due 2026-12-18, Privacy Hidden, linked to Anna de Vries and Delegated to her.
 - Its Check-in is due at the default one day before the Task's Due, 2026-12-17, Privacy Hidden, and needs Voice Closed door, set by hand because leave balances are a private topic. On 17 December it closes with Not yet; the next Check-in is 2026-12-18, where it closes with Done.
 - Task 'Bram Jansen: book remaining leave days before year end', same shape, Due 2026-12-15, first Check-in 2026-12-14. He is Not yet on 14, 15 and 16 December and still Not yet on 31 December.
 
@@ -260,7 +260,7 @@ People, company names and email addresses in the examples are invented.
 - Group 'Everyone': Google Group all@company.com, no exclusions.
 - Series: Fixed recurrence, yearly on 3 December; Role 'Birthday person' filled by Mila de Groot and 'Card signers' by Group 'Everyone', both remembered by the Series.
 - 2026 Occurrence: Occasion 'Mila de Groot's birthday 2026', a day, 2026-12-03, created on 2026-10-08, 8 weeks ahead, Area Work (Active hours weekdays 8 to 18); every Task and Check-in below is Privacy Hidden.
-- Prep Task 'Buy birthday card', Anchor the Occasion, Offset '7 Working days before the start', Due 2026-11-24. Estimate 15 min, Importance not Important.
+- Prep Task 'Buy birthday card', Anchor the Occasion, Offset '7 Working days before the start', Due 2026-11-24. Estimate 15 min, Importance Low.
 - Playbook Task 'Sign Mila's card', marked per member for Role 'Card signers', leaving out the Person who fills Role 'Birthday person', and Delegated to that Role, Anchor the Occasion, Offset 'Available from 5 Working days before the start, Due 2 Working days before', giving Available from 2026-11-26, Due 2026-12-01; Check-in timing 'same day at 16:00', giving 2026-12-01 16:00. Blocked by 'Buy birthday card'.
 - When 'Sign Mila's card' becomes Available (26 November, once 'Buy birthday card' is Done), ASYS reads all@company.com's members read-only, matches them to Persons by email, leaves out Mila de Groot, and raises a Review item for any member without a Person; each matched Person gets one Delegated copy.
 - Task 'Give card to Mila', Anchor the Occasion, Offset 'on the start day', Due 2026-12-03, blocked by every 'Sign Mila's card' copy.
@@ -289,8 +289,8 @@ People, company names and email addresses in the examples are invented.
 - Playbook 'Evening session at the office', Role 'Staff', filled by Group 'All employees' (all@company.com, no extra Persons, excluding Pieter Smit) when the Occasion is created.
 - Occasion 'Evening session, 12 November 2026', a moment, 2026-11-12 18:00, Area Work (Active hours weekdays 8 to 18, default Privacy Private).
 - Activity 'Evening session', Anchor the Occasion, Offset 'at the start, 3 h', giving 2026-11-12 18:00-21:00. Busy, not Workable, Privacy Private, Guest: the Group filling Role 'Staff', invited through all@company.com as a whole; ASYS is the organiser. The room is noted in its Notes, since Place applies only to Tasks.
-- Prep Task 'Gauge headcount for food', Anchor the Occasion, Offset 'Available from 3 Working days before the start at 09:00, Due 17:00 that day', giving 2026-11-09 09:00-17:00. Estimate 10 min, Importance not Important; Notes hold the draft message and, later, the manual tally.
-- Prep Task 'Check snacks and drinks stock', Anchor the Occasion, Offset 'Available from the start day, Due 15:00', giving Due 2026-11-12 15:00. Estimate 15 min, Importance not Important, Place Office, blocked by 'Gauge headcount for food'.
+- Prep Task 'Gauge headcount for food', Anchor the Occasion, Offset 'Available from 3 Working days before the start at 09:00, Due 17:00 that day', giving 2026-11-09 09:00-17:00. Estimate 10 min, Importance Low; Notes hold the draft message and, later, the manual tally.
+- Prep Task 'Check snacks and drinks stock', Anchor the Occasion, Offset 'Available from the start day, Due 15:00', giving Due 2026-11-12 15:00. Estimate 15 min, Importance Low, Place Office, blocked by 'Gauge headcount for food'.
 
 **Acceptance criteria:**
 1. The session invites Group 'All employees' through all@company.com: someone who joins that address after the Invite went out is included, and Pieter Smit, though excluded from the Group, is invited too, because a Group's exclusions never apply to Guests.
@@ -314,8 +314,8 @@ People, company names and email addresses in the examples are invented.
 - Playbook 'New client placement', Roles 'Consultant' (Bram Jansen), 'Office manager' (Iris de Boer) and 'Card signers'.
 - Group 'Consultancy team': Google Group team@company.com, no exclusions; fills Role 'Card signers'.
 - Occasion 'Bram Jansen starts at Northwind BV', a day, 2026-11-02, Area People Ops (Active hours weekdays 8 to 18, default Privacy Private); every Task below is Privacy Private.
-- Prep Task 'Design card image', Anchor the Occasion, Offset 'Available from 15 Working days before the start, Due 10 Working days before at 17:00', giving Available from 2026-10-12, Due 2026-10-19 17:00. Estimate 20 min, Importance Important, Delegated to Role 'Office manager' (Iris de Boer); Check-in timing 'same day at 09:30', giving 2026-10-19 09:30.
-- Prep Task 'Order card', Anchor the Occasion, Offset '7 Working days before the start, Due 17:00', giving Due 2026-10-22 17:00. Estimate 15 min, Importance Important, blocked by 'Design card image'.
+- Prep Task 'Design card image', Anchor the Occasion, Offset 'Available from 15 Working days before the start, Due 10 Working days before at 17:00', giving Available from 2026-10-12, Due 2026-10-19 17:00. Estimate 20 min, Importance Normal, Delegated to Role 'Office manager' (Iris de Boer); Check-in timing 'same day at 09:30', giving 2026-10-19 09:30.
+- Prep Task 'Order card', Anchor the Occasion, Offset '7 Working days before the start, Due 17:00', giving Due 2026-10-22 17:00. Estimate 15 min, Importance Normal, blocked by 'Design card image'.
 - Playbook Task 'Get signature: <colleague>', marked per member for Role 'Card signers' and leaving out the Person who fills Role 'Consultant', Anchor the Occasion, Offset '4 Working days before the start, Due 17:00', giving Due 2026-10-27 17:00, Estimate 5 min, blocked by 'Order card'; one copy per matched member, linked to that colleague.
 - Prep Task 'Send card', Anchor the Occasion, Offset '2 Working days before the start, Due 17:00', giving Due 2026-10-29 17:00. Estimate 10 min, blocked by every 'Get signature' copy.
 - Follow-up 'Call Bram after his first day', Anchor the Occasion, Offset '1 Working day after the start', Due 2026-11-03, needs Voice Closed door.
@@ -369,10 +369,10 @@ People, company names and email addresses in the examples are invented.
 
 **How ASYS models it** (one example run with concrete 2026 dates and times):
 - Activity 'Drive home', a recurring event imported from Google Calendar, weekdays 17:15-17:45, marked Workable with Voice Closed door and Voice only, which applies to all its instances.
-- Task 'Call Bram after his first day' (the Follow-up from S11), Area People Ops (Active hours weekdays 8 to 18), Due 2026-11-03, Estimate 15 min, Importance Important, needs Voice Closed door.
+- Task 'Call Bram after his first day' (the Follow-up from S11), Area People Ops (Active hours weekdays 8 to 18), Due 2026-11-03, Estimate 15 min, Importance Normal, needs Voice Closed door.
 - Task 'Ask Iris for the caterer's quote', Area Work (Active hours weekdays 8 to 18), Due 2026-11-04, Estimate 10 min, Delegated by hand to Iris de Boer on 2026-11-02. Asked whether its first Check-in is by message or by phone, the User picks by phone, so that Check-in, due at the default one day before the Task's Due (2026-11-03), needs Out loud.
-- Task 'Approve expense claims', Area Work, Due 2026-11-03 18:00, Estimate 10 min, Importance Important, needs no Voice.
-- Task 'Plan the team offsite', Area Work, with the Subtasks 'Phone the venue' (Estimate 10 min, Importance Important, needs Out loud, set on the Subtask itself, since Subtasks do not inherit a Voice) and 'Update the offsite budget sheet' (Estimate 15 min, Importance not Important, needs no Voice).
+- Task 'Approve expense claims', Area Work, Due 2026-11-03 18:00, Estimate 10 min, Importance Normal, needs no Voice.
+- Task 'Plan the team offsite', Area Work, with the Subtasks 'Phone the venue' (Estimate 10 min, Importance Normal, needs Out loud, set on the Subtask itself, since Subtasks do not inherit a Voice) and 'Update the offsite budget sheet' (Estimate 15 min, Importance Low, needs no Voice).
 - The drive lies inside both Areas' Active hours; a later drive needs those hours extended to cover it, since outside them the Picker leaves an Area's Tasks out unless that Area is picked as the Current Area in Now.
 
 **Acceptance criteria:**

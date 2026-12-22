@@ -26,6 +26,7 @@ import type {
   ActiveHours,
   ChangeEntity,
   ChangeOp,
+  Importance,
   Palette,
   Privacy,
   ReviewSubject,
@@ -57,6 +58,8 @@ export const taskStatus = pgEnum('task_status', [
   'delegated',
   'skipped',
 ]);
+
+export const importance = pgEnum('importance', ['high', 'normal', 'low']);
 
 export const voice = pgEnum('voice', ['out_loud', 'closed_door']);
 
@@ -134,7 +137,10 @@ export const tasks = pgTable.withRLS(
     dueDate: date('due_date', { mode: 'string' }),
     dueTime: text('due_time'),
     estimateMinutes: integer('estimate_minutes'),
+    // The previous release reads and writes only `important`, and it runs on this database during a
+    // deploy and after a rollback, so the column stays beside `importance` (docs/known-limits.md).
     important: boolean('important'),
+    importance: importance('importance').$type<Importance>(),
     voice: voice('voice').$type<Voice>(),
     privacy: privacy('privacy').$type<Privacy>(),
     dueMoveCount: integer('due_move_count').notNull(),

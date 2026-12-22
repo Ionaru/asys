@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { TaskKind, TaskStatus, type Task } from '@asys/domain';
+import { Importance, TaskKind, TaskStatus, type Task } from '@asys/domain';
 
 import {
   buildSavePatch,
@@ -16,7 +16,7 @@ const BASELINE: TaskDraft = {
   title: 'Call Marit',
   notes: '',
   areaId: '',
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 30,
   availableFrom: null,
   due: { date: '2026-10-05' },
@@ -33,7 +33,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   availableFrom: { date: '2026-10-04', time: '09:00' },
   due: { date: '2026-10-05' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -49,7 +49,7 @@ describe('draftOf', () => {
       title: 'Call Marit',
       notes: 'About the lease',
       areaId: 'a1',
-      important: true,
+      importance: Importance.Normal,
       estimateMinutes: 30,
       availableFrom: { date: '2026-10-04', time: '09:00' },
       due: { date: '2026-10-05' },
@@ -62,10 +62,10 @@ describe('draftOf', () => {
 
   it('keeps missing Importance, Estimate and dates as null', () => {
     const draft = draftOf(
-      task({ important: null, estimateMinutes: null, availableFrom: null, due: null }),
+      task({ importance: null, estimateMinutes: null, availableFrom: null, due: null }),
     );
 
-    expect(draft.important).toBeNull();
+    expect(draft.importance).toBeNull();
     expect(draft.estimateMinutes).toBeNull();
     expect(draft.availableFrom).toBeNull();
     expect(draft.due).toBeNull();
@@ -113,11 +113,11 @@ describe('buildTaskPatch', () => {
   });
 
   it('sends a changed Importance, including a cleared one', () => {
-    expect(buildTaskPatch(BASELINE, { ...BASELINE, important: false })).toEqual({
-      important: false,
+    expect(buildTaskPatch(BASELINE, { ...BASELINE, importance: Importance.Low })).toEqual({
+      importance: Importance.Low,
     });
-    expect(buildTaskPatch(BASELINE, { ...BASELINE, important: null })).toEqual({
-      important: null,
+    expect(buildTaskPatch(BASELINE, { ...BASELINE, importance: null })).toEqual({
+      importance: null,
     });
   });
 
@@ -146,10 +146,10 @@ describe('buildTaskPatch', () => {
     expect(
       buildTaskPatch(BASELINE, {
         ...BASELINE,
-        important: false,
+        importance: Importance.Low,
         availableFrom: { date: '2026-10-06' },
       }),
-    ).toEqual({ important: false, availableFrom: { date: '2026-10-06' } });
+    ).toEqual({ importance: Importance.Low, availableFrom: { date: '2026-10-06' } });
   });
 
   it('has no keys for unchanged fields', () => {
@@ -186,7 +186,7 @@ describe('buildSavePatch and savableDraft', () => {
     title: 'Buy milk',
     notes: '',
     areaId: 'a1',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 30,
     availableFrom: null,
     due: null,
@@ -207,9 +207,13 @@ describe('buildSavePatch and savableDraft', () => {
   });
 
   it('never sends a blank committed title, but sends the rest', () => {
-    const patch = buildSavePatch(MILK, { ...MILK, important: false }, { title: '   ', notes: '' });
+    const patch = buildSavePatch(
+      MILK,
+      { ...MILK, importance: Importance.Low },
+      { title: '   ', notes: '' },
+    );
 
-    expect(patch).toEqual({ important: false });
+    expect(patch).toEqual({ importance: Importance.Low });
     expect('title' in patch).toBe(false);
     expect(savableDraft(MILK, MILK, { title: '   ', notes: '' }).title).toBe('Buy milk');
   });
@@ -222,16 +226,20 @@ describe('buildSavePatch and savableDraft', () => {
   });
 
   it('does not send a cleared Importance', () => {
-    expect(buildSavePatch(MILK, { ...MILK, important: null }, COMMITTED)).toEqual({});
+    expect(buildSavePatch(MILK, { ...MILK, importance: null }, COMMITTED)).toEqual({});
   });
 
   it('sends the first Importance and Estimate of an Inbox Task', () => {
-    const inbox = { ...MILK, important: null, estimateMinutes: null };
+    const inbox = { ...MILK, importance: null, estimateMinutes: null };
 
     expect(
-      buildSavePatch(inbox, { ...inbox, important: true, estimateMinutes: 15 }, COMMITTED),
+      buildSavePatch(
+        inbox,
+        { ...inbox, importance: Importance.Normal, estimateMinutes: 15 },
+        COMMITTED,
+      ),
     ).toEqual({
-      important: true,
+      importance: Importance.Normal,
       estimateMinutes: 15,
     });
   });

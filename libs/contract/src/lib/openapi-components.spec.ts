@@ -68,6 +68,7 @@ const expectedNames = [
   'DateSpec',
   'MinuteInterval',
   'ActiveHours',
+  'Importance',
   'Task',
   'BlockerLink',
   'Area',
@@ -134,6 +135,10 @@ describe('OpenAPI component names', () => {
   it('types uuid-based id fields as string', () => {
     expect(schemas['Task']?.properties?.['id']?.type).toBe('string');
     expect(schemas['BlockerLink']?.properties?.['taskId']?.type).toBe('string');
+  });
+
+  it('has no property important', () => {
+    expect(JSON.stringify(spec)).not.toContain('"important"');
   });
 
   it('models Command as a union of its 13 named members', () => {

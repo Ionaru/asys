@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { seedTask, snapshot } from './support/seed.ts';
+import { Importance, seedTask, snapshot } from './support/seed.ts';
 import { addDays, dayLabel, localToday, skipNearMidnight } from './support/time.ts';
 
 const topPick = (page: Page): Locator => page.locator('article.asys-top-pick');
@@ -46,7 +46,7 @@ const openFromNow = async (page: Page): Promise<void> => {
 test('The editor has no bottom nav, and Back returns to Now', async ({ page }) => {
   const taskId = await seedTask(page, {
     title: 'Alpha task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
   });
   await page.reload();
@@ -72,7 +72,7 @@ test('The editor has no bottom nav, and Back returns to Now', async ({ page }) =
 
 test('Due, its time and the Estimate are saved and change the Now reason', async ({ page }) => {
   skipNearMidnight(test);
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
   await page.reload();
 
   const today = localToday().date;
@@ -122,7 +122,7 @@ test('Due, its time and the Estimate are saved and change the Now reason', async
 test('Enter saves Other minutes, and Escape in a text field closes its sheet', async ({ page }) => {
   const taskId = await seedTask(page, {
     title: 'Alpha task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
   });
   await page.goto(`/tasks/${taskId}`);
@@ -153,7 +153,7 @@ test('Enter saves Other minutes, and Escape in a text field closes its sheet', a
 test('A new Title is saved when the field loses focus', async ({ page }) => {
   const taskId = await seedTask(page, {
     title: 'Alpha task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
   });
   await page.reload();
@@ -174,7 +174,7 @@ test('A new Title is saved when the field loses focus', async ({ page }) => {
 
 test('One tap on Done after typing Notes leaves and saves the Notes', async ({ page }) => {
   skipNearMidnight(test);
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
   await page.clock.install();
   await page.reload();
   await expect(topPick(page).locator('.asys-top-pick__title')).toHaveText('Alpha task');
@@ -198,33 +198,33 @@ test('One tap on Done after typing Notes leaves and saves the Notes', async ({ p
     );
 });
 
-test('One tap on Done right after a tap on Important saves the Importance', async ({ page }) => {
+test('One tap on Done right after a tap on High saves the Importance', async ({ page }) => {
   skipNearMidnight(test);
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
   await page.clock.install();
   await page.reload();
   await expect(topPick(page).locator('.asys-top-pick__title')).toHaveText('Alpha task');
   await openFromNow(page);
   const sent = recordCommands(page);
 
-  await page.getByRole('button', { name: 'Important', exact: true }).click();
+  await page.getByRole('button', { name: 'High', exact: true }).click();
   await page.getByRole('button', { name: 'Mark Done', exact: true }).click();
   await expect(page).toHaveURL(/\/now$/);
 
   await page.clock.fastForward(5_000);
   await expect
-    .poll(() => sent.map((command) => [command.tag, command.patch['important'], command.status]))
+    .poll(() => sent.map((command) => [command.tag, command.patch['importance'], command.status]))
     .toEqual(
       expect.arrayContaining([
-        ['EditTask', true, 200],
+        ['EditTask', Importance.High, 200],
         ['CompleteTask', undefined, 200],
       ]),
     );
 });
 
 test('The editor blocks and unblocks a Task through the Blocked by sheet', async ({ page }) => {
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
-  await seedTask(page, { title: 'Bravo task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Bravo task', importance: Importance.Low, estimateMinutes: 30 });
   await page.reload();
 
   const row = (title: string) => page.locator('a.asys-task-row').filter({ hasText: title });
@@ -276,8 +276,8 @@ test('The editor blocks and unblocks a Task through the Blocked by sheet', async
 });
 
 test('Drop in the More sheet removes the Task from Now', async ({ page }) => {
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
-  await seedTask(page, { title: 'Bravo task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Bravo task', importance: Importance.Low, estimateMinutes: 30 });
   await page.reload();
   await expect(topPick(page).locator('.asys-top-pick__title')).toHaveText('Alpha task');
   await openFromNow(page);
@@ -300,7 +300,7 @@ test('A sheet closes with Escape or a tap on the backdrop and returns focus to i
 }) => {
   const taskId = await seedTask(page, {
     title: 'Alpha task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
   });
   await page.goto(`/tasks/${taskId}`);
@@ -321,7 +321,7 @@ test('A sheet closes with Escape or a tap on the backdrop and returns focus to i
 });
 
 test('Log progress on the TopPick and in the editor lowers the Estimate', async ({ page }) => {
-  await seedTask(page, { title: 'Alpha task', important: false, estimateMinutes: 30 });
+  await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
   await page.reload();
 
   // Log progress on the TopPick.

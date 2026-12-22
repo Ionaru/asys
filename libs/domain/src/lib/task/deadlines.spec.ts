@@ -5,7 +5,7 @@ import { aLink, aTask } from '../../test/builders';
 import type { DateSpec } from '../time';
 import { pick } from '../picker';
 import { effectiveDue, isOverdue, latestStart } from './deadlines';
-import { type Task, TaskStatus } from './task';
+import { Importance, type Task, TaskStatus } from './task';
 
 const AMS = 'Europe/Amsterdam';
 
@@ -255,7 +255,7 @@ describe('converging graphs', () => {
         aTask({
           id: `l${pad(k)}${side}`,
           estimateMinutes: 10,
-          important: true,
+          importance: Importance.Normal,
           due: k === 11 ? { date: '2026-10-30', time: '17:00' } : null,
         }),
       ),

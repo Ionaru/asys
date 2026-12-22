@@ -6,7 +6,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { seedTask } from './support/seed.ts';
+import { Importance, seedTask } from './support/seed.ts';
 import { addDays, localToday, skipNearMidnight } from './support/time.ts';
 import { touchscreen } from './support/touch.ts';
 import type { Point, Touchscreen } from './support/touch.ts';
@@ -32,16 +32,20 @@ const seed = async (page: Page): Promise<string> => {
   skipNearMidnight(test);
   await seedTask(page, {
     title: 'Renew the permit',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(localToday().date, -1) },
   });
   const planId = await seedTask(page, {
     title: 'Plan the year',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 25,
   });
-  await seedTask(page, { title: 'Water the plants', important: false, estimateMinutes: 1 });
+  await seedTask(page, {
+    title: 'Water the plants',
+    importance: Importance.Low,
+    estimateMinutes: 1,
+  });
   await page.reload();
   await expect(page.locator('.asys-top-pick__title')).toHaveText('Renew the permit');
   return planId;
@@ -52,7 +56,7 @@ const seedScrollTasks = async (page: Page): Promise<void> => {
   for (let index = 1; index <= 12; index++) {
     await seedTask(page, {
       title: `Scroll Task ${index}`,
-      important: false,
+      importance: Importance.Low,
       estimateMinutes: 25,
     });
   }

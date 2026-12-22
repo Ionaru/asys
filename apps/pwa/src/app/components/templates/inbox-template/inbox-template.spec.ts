@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
 import type { TriageDraft, TriageReason } from '../../organisms/triage-card/triage-card';
 import { type InboxCard, type InboxReview, InboxTemplate } from './inbox-template';
@@ -21,14 +21,14 @@ const CARD: InboxCard = { id: 'c1', capturedText: null, awaitingSync: false };
 const DRAFT: TriageDraft = {
   title: 'Buy milk',
   notes: '',
-  important: null,
+  importance: null,
   estimateMinutes: 15,
   areaId: '',
   availableFrom: null,
   due: null,
 };
 
-const PLAN: TriageReason = { quadrant: Quadrant.Plan, text: 'Important, no deadline: plan it.' };
+const REASON: TriageReason = { importance: Importance.High, text: 'No Due' };
 
 const must = <T>(value: T | null | undefined, what = 'value'): T => {
   if (value === null || value === undefined) {
@@ -258,10 +258,10 @@ describe('InboxTemplate', () => {
 
       expect(card.querySelector('.asys-triage__hint--missing')).not.toBeNull();
 
-      await update('reason', PLAN);
+      await update('reason', REASON);
 
       expect(card.querySelector('.asys-triage__hint')).toBeNull();
-      expect(card.querySelector('.asys-triage__reason')?.textContent).toContain(PLAN.text);
+      expect(card.querySelector('.asys-triage__reason')?.textContent).toContain(REASON.text);
 
       await update('cardBusy', true);
 
@@ -273,10 +273,16 @@ describe('InboxTemplate', () => {
       const draftChange = vi.fn<(draft: TriageDraft) => void>();
       fixture.componentInstance.draft.subscribe(draftChange);
 
-      await click(button(must(cardElement()), 'Important'));
+      await click(button(must(cardElement()), 'High'));
 
-      expect(fixture.componentInstance.draft()).toEqual({ ...DRAFT, important: true });
-      expect(draftChange).toHaveBeenCalledExactlyOnceWith({ ...DRAFT, important: true });
+      expect(fixture.componentInstance.draft()).toEqual({
+        ...DRAFT,
+        importance: Importance.High,
+      });
+      expect(draftChange).toHaveBeenCalledExactlyOnceWith({
+        ...DRAFT,
+        importance: Importance.High,
+      });
     });
 
     it('B7 puts the sync note right after the card when it awaits sync, and none for a null card', async () => {
@@ -360,12 +366,10 @@ describe('InboxTemplate', () => {
       expect(actions()).toBeNull();
     });
 
-    it('B9 names the Quadrant on Triage once there is a reason', async () => {
-      const { update, actions, text } = await setup({ card: CARD, reason: PLAN });
+    it('B9 keeps the label Triage once there is a reason', async () => {
+      const { update, actions, text } = await setup({ card: CARD });
 
-      expect(text(actions()?.querySelector('.inbox__triage'))).toBe('Triage as Plan');
-
-      await update('reason', null);
+      await update('reason', REASON);
 
       expect(text(actions()?.querySelector('.inbox__triage'))).toBe('Triage');
     });

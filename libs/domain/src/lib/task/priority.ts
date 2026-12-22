@@ -5,13 +5,6 @@ import type { Settings } from '../settings';
 import { latestStart } from './deadlines';
 import type { BlockerLink, Task } from './task';
 
-export enum Quadrant {
-  Do = 'do',
-  Plan = 'plan',
-  Delegate = 'delegate',
-  Drop = 'drop',
-}
-
 export const isUrgent = (
   task: Task,
   tasks: readonly Task[],
@@ -34,9 +27,4 @@ export const isUrgentAt = (start: Instant | null, now: Instant, settings: Settin
  */
 export const isUrgentBy = (start: Instant | null, cutoff: () => Instant): boolean => {
   return start !== null && start <= cutoff();
-};
-
-export const quadrant = (important: boolean, urgent: boolean): Quadrant => {
-  if (important) return urgent ? Quadrant.Do : Quadrant.Plan;
-  return urgent ? Quadrant.Delegate : Quadrant.Drop;
 };

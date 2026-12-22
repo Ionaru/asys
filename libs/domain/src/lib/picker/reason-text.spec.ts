@@ -2,10 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { aTask } from '../../test/builders';
-import type { Task } from '../task';
-import { Quadrant } from '../task/priority';
+import { Importance } from '../task';
 import type { Reason } from './picker';
-import { reasonFact, reasonText } from './reason-text';
+import { reasonText } from './reason-text';
 
 const AMS = 'Europe/Amsterdam';
 
@@ -17,39 +16,49 @@ const NOW = at('2026-10-04T08:00:00.000Z');
 const reasonOf = (overrides: Partial<Reason> = {}): Reason => {
   return {
     overdue: false,
-    quadrant: Quadrant.Plan,
     urgent: false,
+    importance: Importance.Normal,
     latestStart: null,
     ...overrides,
   };
 };
 
 describe('reasonText of an overdue Task', () => {
-  it('says Due with the day and time, then important', () => {
-    const task = aTask({ id: 't', important: true, due: { date: '2026-10-03', time: '17:00' } });
-    expect(reasonText(task, reasonOf({ overdue: true }), NOW, AMS)).toBe(
-      'Due yesterday 17:00 · important',
-    );
+  it('says Due with the day and time', () => {
+    const task = aTask({
+      id: 't',
+      importance: Importance.Normal,
+      due: { date: '2026-10-03', time: '17:00' },
+    });
+    expect(reasonText(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due yesterday 17:00');
   });
 
   it('says Due with the day only for a date-only due', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-03' } });
+    const task = aTask({ id: 't', importance: Importance.Low, due: { date: '2026-10-03' } });
     expect(reasonText(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due yesterday');
   });
 
   it('says Due with the weekday and date for an older due', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-01', time: '08:00' } });
+    const task = aTask({
+      id: 't',
+      importance: Importance.Low,
+      due: { date: '2026-10-01', time: '08:00' },
+    });
     expect(reasonText(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due Thu 1 Oct 08:00');
   });
 
   it('prefers Due over the latest start', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-03', time: '17:00' } });
+    const task = aTask({
+      id: 't',
+      importance: Importance.Low,
+      due: { date: '2026-10-03', time: '17:00' },
+    });
     const reason = reasonOf({ overdue: true, latestStart: at('2026-10-04T12:30:00.000Z') });
     expect(reasonText(task, reason, NOW, AMS)).toBe('Due yesterday 17:00');
   });
 
   it('falls back to the latest start when the Task has no due', () => {
-    const task = aTask({ id: 't', important: false, due: null });
+    const task = aTask({ id: 't', importance: Importance.Low, due: null });
     const reason = reasonOf({ overdue: true, latestStart: at('2026-10-04T12:30:00.000Z') });
     expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start 14:30');
   });
@@ -57,141 +66,52 @@ describe('reasonText of an overdue Task', () => {
 
 describe('reasonText of a Task that is not overdue', () => {
   it('says Latest start with the clock time for today', () => {
-    const task = aTask({ id: 't', important: false });
+    const task = aTask({ id: 't', importance: Importance.Low });
     const reason = reasonOf({ latestStart: at('2026-10-04T12:30:00.000Z') });
     expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start 14:30');
   });
 
-  it('says Latest start with the weekday and date for a later day, then important', () => {
-    const task = aTask({ id: 't', important: true });
+  it('says Latest start with the weekday and date for a later day', () => {
+    const task = aTask({ id: 't', importance: Importance.Normal });
     const reason = reasonOf({ latestStart: at('2026-10-10T12:30:00.000Z') });
-    expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start Sat 10 Oct 14:30 · important');
+    expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start Sat 10 Oct 14:30');
   });
 
   it('says Latest start yesterday for a latest start in the past', () => {
-    const task = aTask({ id: 't', important: false });
+    const task = aTask({ id: 't', importance: Importance.Low });
     const reason = reasonOf({ latestStart: at('2026-10-03T12:00:00.000Z') });
     expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start yesterday 14:00');
   });
 
-  it('says No Due without a latest start, then important', () => {
-    const task = aTask({ id: 't', important: true });
-    expect(reasonText(task, reasonOf(), NOW, AMS)).toBe('No Due · important');
+  it('says No Due without a latest start', () => {
+    const task = aTask({ id: 't', importance: Importance.Normal });
+    expect(reasonText(task, reasonOf(), NOW, AMS)).toBe('No Due');
   });
 
-  it('says only No Due for a Task that is not important', () => {
-    const task = aTask({ id: 't', important: false });
+  it('ignores a due when the Task is not overdue', () => {
+    const task = aTask({ id: 't', importance: Importance.Low, due: { date: '2026-10-10' } });
     expect(reasonText(task, reasonOf(), NOW, AMS)).toBe('No Due');
   });
 });
 
-describe('reasonText ignores quadrant and urgent', () => {
-  it.each([Quadrant.Do, Quadrant.Plan, Quadrant.Delegate, Quadrant.Drop])(
-    'gives the same text for the %s quadrant',
-    (quadrant) => {
-      const task = aTask({ id: 't', important: true });
-      const reason = reasonOf({
-        quadrant,
-        urgent: quadrant === Quadrant.Do || quadrant === Quadrant.Delegate,
-        latestStart: at('2026-10-04T12:30:00.000Z'),
-      });
-      expect(reasonText(task, reason, NOW, AMS)).toBe('Latest start 14:30 · important');
-    },
-  );
-});
+describe.each([Importance.High, Importance.Normal, Importance.Low])(
+  'reasonText for a %s Task',
+  (importance) => {
+    const due = { date: '2026-10-03', time: '17:00' };
 
-describe('reasonFact', () => {
-  it('says Due with the day and time, without important', () => {
-    const task = aTask({ id: 't', important: true, due: { date: '2026-10-03', time: '17:00' } });
-    expect(reasonFact(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due yesterday 17:00');
-  });
-
-  it('says Due with the day only for a date-only due', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-03' } });
-    expect(reasonFact(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due yesterday');
-  });
-
-  it('says Due with the weekday and date for an older due', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-01', time: '08:00' } });
-    expect(reasonFact(task, reasonOf({ overdue: true }), NOW, AMS)).toBe('Due Thu 1 Oct 08:00');
-  });
-
-  it('prefers Due over the latest start', () => {
-    const task = aTask({ id: 't', important: true, due: { date: '2026-10-03', time: '17:00' } });
-    const reason = reasonOf({ overdue: true, latestStart: at('2026-10-04T12:30:00.000Z') });
-    expect(reasonFact(task, reason, NOW, AMS)).toBe('Due yesterday 17:00');
-  });
-
-  it('falls back to the latest start when an overdue Task has no due', () => {
-    const task = aTask({ id: 't', important: true, due: null });
-    const reason = reasonOf({ overdue: true, latestStart: at('2026-10-04T12:30:00.000Z') });
-    expect(reasonFact(task, reason, NOW, AMS)).toBe('Latest start 14:30');
-  });
-
-  it('says Latest start with the clock time for a Task that is not overdue', () => {
-    const task = aTask({ id: 't', important: true });
-    const reason = reasonOf({ latestStart: at('2026-10-04T12:30:00.000Z') });
-    expect(reasonFact(task, reason, NOW, AMS)).toBe('Latest start 14:30');
-  });
-
-  it('says Latest start with the weekday and date for a later day', () => {
-    const task = aTask({ id: 't', important: true });
-    const reason = reasonOf({ latestStart: at('2026-10-10T12:30:00.000Z') });
-    expect(reasonFact(task, reason, NOW, AMS)).toBe('Latest start Sat 10 Oct 14:30');
-  });
-
-  it('says No Due without a latest start', () => {
-    const task = aTask({ id: 't', important: true });
-    expect(reasonFact(task, reasonOf(), NOW, AMS)).toBe('No Due');
-  });
-
-  it('ignores a due when the Task is not overdue', () => {
-    const task = aTask({ id: 't', important: false, due: { date: '2026-10-10' } });
-    expect(reasonFact(task, reasonOf(), NOW, AMS)).toBe('No Due');
-  });
-});
-
-describe('reasonText is reasonFact plus important', () => {
-  const cases: readonly [string, Partial<Reason>, Partial<Task>][] = [
-    [
-      'an overdue Task with a due',
-      { overdue: true },
-      { due: { date: '2026-10-03', time: '17:00' } },
-    ],
-    [
-      'an overdue Task without a due',
-      { overdue: true, latestStart: at('2026-10-04T12:30:00.000Z') },
-      { due: null },
-    ],
-    ['a Task with a latest start', { latestStart: at('2026-10-10T12:30:00.000Z') }, {}],
-    ['a Task without a latest start', {}, {}],
-  ];
-
-  describe.each(cases)('for %s', (_name, reasonOverrides, taskOverrides) => {
-    const reason = reasonOf(reasonOverrides);
-
-    it('appends " · important" exactly when the Task is important', () => {
-      const task = aTask({ id: 't', ...taskOverrides, important: true });
-      expect(reasonText(task, reason, NOW, AMS)).toBe(
-        `${reasonFact(task, reason, NOW, AMS)} · important`,
-      );
+    it.each([
+      ['Due yesterday 17:00', { overdue: true, urgent: true }, due],
+      [
+        'Latest start tomorrow 11:30',
+        { urgent: true, latestStart: at('2026-10-05T09:30:00.000Z') },
+        null,
+      ],
+      ['No Due', {}, null],
+    ])('is %s alone, without naming the level', (expected, overrides, taskDue) => {
+      const task = aTask({ id: 't', importance, due: taskDue });
+      const text = reasonText(task, reasonOf({ ...overrides, importance }), NOW, AMS);
+      expect(text).toBe(expected);
+      expect(text).not.toContain('important');
     });
-
-    it('adds nothing when the Task is not important', () => {
-      const task = aTask({ id: 't', ...taskOverrides, important: false });
-      expect(reasonText(task, reason, NOW, AMS)).toBe(reasonFact(task, reason, NOW, AMS));
-    });
-
-    it('adds nothing when importance is not set', () => {
-      const task = aTask({ id: 't', ...taskOverrides, important: null });
-      expect(reasonText(task, reason, NOW, AMS)).toBe(reasonFact(task, reason, NOW, AMS));
-    });
-  });
-
-  it('gives Due yesterday 17:00 and Due yesterday 17:00 · important for the same Task', () => {
-    const task = aTask({ id: 't', important: true, due: { date: '2026-10-03', time: '17:00' } });
-    const reason = reasonOf({ overdue: true });
-    expect(reasonFact(task, reason, NOW, AMS)).toBe('Due yesterday 17:00');
-    expect(reasonText(task, reason, NOW, AMS)).toBe('Due yesterday 17:00 · important');
-  });
-});
+  },
+);

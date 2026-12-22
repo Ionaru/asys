@@ -5,7 +5,7 @@ import type { DomainState } from '../lib/commands/command';
 import type { ReviewItem } from '../lib/review';
 import type { Settings } from '../lib/settings';
 import { blockedReasons } from '../lib/task/blocked';
-import { type BlockerLink, type Task, TaskKind, TaskStatus } from '../lib/task/task';
+import { type BlockerLink, Importance, type Task, TaskKind, TaskStatus } from '../lib/task/task';
 
 /** A complete Task with neutral defaults; pass overrides for what a test cares about. */
 export const aTask = (overrides: Partial<Task> & { readonly id: string }): Task => {
@@ -19,7 +19,7 @@ export const aTask = (overrides: Partial<Task> & { readonly id: string }): Task 
     availableFrom: null,
     due: null,
     estimateMinutes: 30,
-    important: true,
+    importance: Importance.Normal,
     voice: null,
     privacy: null,
     dueMoveCount: 0,

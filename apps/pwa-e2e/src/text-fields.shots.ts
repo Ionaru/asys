@@ -3,7 +3,7 @@
 // Screenshots of the one-line text fields, typed into. Run: pnpm exec nx run pwa-e2e:shots -- src/text-fields.shots.ts
 import type { Locator, Page } from '@playwright/test';
 import { PHONE, expect, pinClock, shoot, test } from './support/screenshots.ts';
-import { areaId, captureTask, seedTask } from './support/seed.ts';
+import { areaId, captureTask, Importance, seedTask } from './support/seed.ts';
 import { zonedDate } from './support/time.ts';
 
 const LONG_TITLE = 'Ring Van Dijk about the boiler service and ask for a morning slot next week';
@@ -19,13 +19,13 @@ const seed = async (page: Page): Promise<Seeded> => {
   const personal = await areaId(page, 'Personal');
   const main = await seedTask(page, {
     title: 'Book the boiler service',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 60,
     areaId: personal,
   });
   await seedTask(page, {
     title: 'Find the boiler model number',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 5,
     areaId: personal,
   });

@@ -6,6 +6,7 @@ import { form, FormField, validate, type ValidationError } from '@angular/forms/
 import { LabelNeed } from '../../atoms/label/label';
 import { IMPORTANCE_OPTIONS } from '../../support/importance-options';
 import { SegmentedControl, SegmentedControlLayout, type SegmentOption } from './segmented-control';
+import { Importance } from '@asys/domain';
 
 const ABC: readonly SegmentOption<string>[] = [
   { value: 'a', label: 'A' },
@@ -68,7 +69,7 @@ class Pair {
   imports: [SegmentedControl, FormField],
   template: `
     <asys-segmented-control
-      [formField]="f.important"
+      [formField]="f.importance"
       legend="Importance"
       [options]="importanceOptions"
     />
@@ -77,11 +78,11 @@ class Pair {
 class FormHost {
   readonly importanceOptions = IMPORTANCE_OPTIONS;
 
-  readonly model = signal<{ important: boolean | null }>({ important: null });
+  readonly model = signal<{ importance: Importance | null }>({ importance: null });
 
   readonly f = form(this.model, (p) => {
-    validate(p.important, ({ value }) =>
-      value() === null ? { kind: 'important', message: 'Choose one' } : undefined,
+    validate(p.importance, ({ value }) =>
+      value() === null ? { kind: 'importance', message: 'Choose one' } : undefined,
     );
   });
 }
@@ -381,24 +382,42 @@ describe('SegmentedControl', () => {
       return { fixture, host: fixture.componentInstance, root, options, error };
     };
 
-    it('lists Important first and writes a click into the form model', async () => {
+    it('lists Low, Normal and High in that order, none pressed without a value', async () => {
+      const { options } = await setupForm();
+
+      expect(options().map((b) => b.textContent?.trim())).toEqual(['Low', 'Normal', 'High']);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+        'false',
+      ]);
+    });
+
+    it.each([
+      [Importance.Low, 0, ['true', 'false', 'false']],
+      [Importance.Normal, 1, ['false', 'true', 'false']],
+      [Importance.High, 2, ['false', 'false', 'true']],
+    ])('writes a click on %s into the form model', async (level, index, pressed) => {
       const { fixture, host, options } = await setupForm();
 
-      expect(options().map((b) => b.textContent?.trim())).toEqual(['Important', 'Not important']);
-
-      options()[1].click();
+      options()[index].click();
       await fixture.whenStable();
 
-      expect(host.model().important).toBe(false);
+      expect(host.model().importance).toBe(level);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual(pressed);
     });
 
     it('shows a value set on the model', async () => {
       const { fixture, host, options } = await setupForm();
 
-      host.model.set({ important: true });
+      host.model.set({ importance: Importance.Normal });
       await fixture.whenStable();
 
-      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'true',
+        'false',
+      ]);
     });
 
     it('shows the null validation error only after touch', async () => {
@@ -427,7 +446,7 @@ describe('SegmentedControl', () => {
       const { fixture, host, options } = await setupForm();
 
       document.body.appendChild(fixture.nativeElement);
-      host.f.important().focusBoundControl();
+      host.f.importance().focusBoundControl();
 
       expect(document.activeElement).toBe(options()[0]);
     });

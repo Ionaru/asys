@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { aLink, aTask } from '../../test/builders';
 import type { Settings } from '../settings';
-import { isUrgent, quadrant, Quadrant } from './priority';
+import { isUrgent } from './priority';
 
 const AMS = 'Europe/Amsterdam';
 
@@ -67,16 +67,5 @@ describe('isUrgent', () => {
     expect(
       isUrgent(blocker, [blocker, dependent], links, at('2026-10-14T08:00:00.000Z'), settings),
     ).toBe(true);
-  });
-});
-
-describe('quadrant', () => {
-  it.each([
-    [true, true, Quadrant.Do],
-    [true, false, Quadrant.Plan],
-    [false, true, Quadrant.Delegate],
-    [false, false, Quadrant.Drop],
-  ] as const)('maps important %s and urgent %s to %s', (important, urgent, expected) => {
-    expect(quadrant(important, urgent)).toBe(expected);
   });
 });

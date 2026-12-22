@@ -2,7 +2,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
 import type { Activation } from '../../support/activation';
 import { TopPick } from './top-pick';
@@ -13,10 +13,9 @@ import { TopPick } from './top-pick';
     <asys-top-pick
       [title]="title()"
       [reason]="reason()"
-      [quadrant]="quadrant()"
+      [importance]="importance()"
       [estimate]="estimate()"
       [area]="area()"
-      [dueFact]="dueFact()"
       [taskId]="taskId()"
       [morph]="morph()"
       [overdue]="overdue()"
@@ -37,13 +36,11 @@ class Host {
 
   readonly reason = signal('Due today');
 
-  readonly quadrant = signal(Quadrant.Plan);
+  readonly importance = signal(Importance.High);
 
   readonly estimate = signal('25 min');
 
   readonly area = signal<string | null>(null);
-
-  readonly dueFact = signal<string | null>(null);
 
   readonly taskId = signal<string | null>(null);
 
@@ -107,9 +104,9 @@ const setup = async () => {
   const facts = (): HTMLElement[] => all('.asys-top-pick ul.asys-facts > li');
   const glyph = (el: Element): string | null =>
     el.querySelector('svg[data-icon]')?.getAttribute('data-icon') ?? null;
-  // The kind of each fact, in order: the icon's name, or `quadrant` for the chip.
+  // The kind of each fact, in order: the icon's name, or `importance` for the label.
   const factKinds = (): (string | null)[] =>
-    facts().map((li) => (li.matches('.asys-quadrant') ? 'quadrant' : glyph(li)));
+    facts().map((li) => (li.matches('.asys-importance') ? 'importance' : glyph(li)));
 
   return {
     fixture,
@@ -132,13 +129,13 @@ describe('TopPick', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders the title, the reason, the Estimate and the quadrant', async () => {
+  it('renders the title, the reason, the Estimate and the Importance', async () => {
     const { q, titleText, reason, facts } = await setup();
 
     expect(titleText().textContent?.trim()).toBe('Call Marit');
     expect(reason().textContent?.trim()).toBe('Due today');
     expect(visibleText(must(facts()[0]))).toBe('25 min');
-    expect(collapsed(q('.asys-top-pick li.asys-quadrant'))).toBe('Quadrant: Plan');
+    expect(collapsed(q('.asys-top-pick li.asys-importance'))).toBe('Importance: High');
   });
 
   describe('the title', () => {
@@ -264,35 +261,22 @@ describe('TopPick', () => {
   describe('the reason', () => {
     const DUE = 'Due yesterday 17:00';
 
-    const REASON = `${DUE} · important`;
+    const LATEST = 'Latest start 14:30';
 
-    it('is plain text while the Task is not overdue, even with a Due fact', async () => {
+    it('is plain text while the Task is not overdue', async () => {
       const { fixture, host, q, reason } = await setup();
 
-      host.reason.set(REASON);
-      host.dueFact.set(DUE);
+      host.reason.set(LATEST);
       await fixture.whenStable();
 
       expect(q('.asys-danger-text')).toBeNull();
-      expect(collapsed(reason())).toBe(REASON);
+      expect(collapsed(reason())).toBe(LATEST);
     });
 
-    it('is plain text while overdue without a Due fact', async () => {
-      const { fixture, host, q, reason } = await setup();
-
-      host.reason.set(REASON);
-      host.overdue.set(true);
-      await fixture.whenStable();
-
-      expect(q('.asys-danger-text')).toBeNull();
-      expect(collapsed(reason())).toBe(REASON);
-    });
-
-    it('draws the Due fact in danger when overdue, the rest following as text', async () => {
+    it.each([DUE, LATEST])('draws the whole of "%s" in danger when overdue', async (text) => {
       const { fixture, host, all, reason } = await setup();
 
-      host.reason.set(REASON);
-      host.dueFact.set(DUE);
+      host.reason.set(text);
       host.overdue.set(true);
       await fixture.whenStable();
 
@@ -301,58 +285,30 @@ describe('TopPick', () => {
       expect(danger).toHaveLength(1);
       expect(danger[0]?.tagName).toBe('SPAN');
       expect(danger[0]?.parentElement).toBe(reason());
-      expect(danger[0]?.textContent).toBe(DUE);
-      expect(collapsed(reason())).toBe(REASON);
-      expect(reason().firstElementChild).toBe(danger[0]);
+      expect(collapsed(danger[0])).toBe(text);
+      expect(collapsed(reason())).toBe(text);
     });
 
-    it('draws the whole reason in danger when it is the Due fact alone', async () => {
-      const { fixture, host, all, reason } = await setup();
+    it('follows overdue and the reason as they change', async () => {
+      const { fixture, host, q, reason } = await setup();
 
       host.reason.set(DUE);
-      host.dueFact.set(DUE);
       host.overdue.set(true);
       await fixture.whenStable();
 
-      expect(all('.asys-danger-text')).toHaveLength(1);
-      expect(all('.asys-danger-text')[0]?.textContent).toBe(DUE);
-      expect(collapsed(reason())).toBe(DUE);
-    });
+      expect(collapsed(q('.asys-danger-text'))).toBe(DUE);
 
-    it('is plain text when the reason does not start with the Due fact', async () => {
-      const { fixture, host, q, reason } = await setup();
-
-      host.reason.set('Latest start 14:30 · important');
-      host.dueFact.set(DUE);
-      host.overdue.set(true);
+      host.reason.set('Due Thu 1 Oct 08:00');
       await fixture.whenStable();
 
-      expect(q('.asys-danger-text')).toBeNull();
-      expect(collapsed(reason())).toBe('Latest start 14:30 · important');
-    });
-
-    it('follows overdue and the Due fact as they change, the text staying the reason', async () => {
-      const { fixture, host, q, reason } = await setup();
-
-      host.reason.set(REASON);
-      host.dueFact.set(DUE);
-      host.overdue.set(true);
-      await fixture.whenStable();
-
-      expect(q('.asys-danger-text')?.textContent).toBe(DUE);
+      expect(collapsed(q('.asys-danger-text'))).toBe('Due Thu 1 Oct 08:00');
 
       host.overdue.set(false);
+      host.reason.set(LATEST);
       await fixture.whenStable();
 
       expect(q('.asys-danger-text')).toBeNull();
-      expect(collapsed(reason())).toBe(REASON);
-
-      host.overdue.set(true);
-      host.dueFact.set(null);
-      await fixture.whenStable();
-
-      expect(q('.asys-danger-text')).toBeNull();
-      expect(collapsed(reason())).toBe(REASON);
+      expect(collapsed(reason())).toBe(LATEST);
     });
   });
 
@@ -365,10 +321,10 @@ describe('TopPick', () => {
       expect(list.nextElementSibling).toBe(q('.asys-top-pick__actions'));
     });
 
-    it('list the Estimate, then the quadrant, while there is no Area', async () => {
+    it('list the Estimate, then the Importance, while there is no Area', async () => {
       const { factKinds } = await setup();
 
-      expect(factKinds()).toEqual(['stopwatch', 'quadrant']);
+      expect(factKinds()).toEqual(['stopwatch', 'importance']);
     });
 
     it('draw the Estimate strong, its value in asys-num, labelled Estimate:', async () => {
@@ -390,7 +346,7 @@ describe('TopPick', () => {
       expect(facts()[0]?.querySelector('.asys-num')?.textContent?.trim()).toBe('1 h 05');
     });
 
-    it('add the Area between the Estimate and the quadrant when it is given', async () => {
+    it('add the Area between the Estimate and the Importance when it is given', async () => {
       const { fixture, host, facts, factKinds } = await setup();
 
       host.area.set('Home');
@@ -398,7 +354,7 @@ describe('TopPick', () => {
 
       const area = must(facts()[1]);
 
-      expect(factKinds()).toEqual(['stopwatch', 'folder', 'quadrant']);
+      expect(factKinds()).toEqual(['stopwatch', 'folder', 'importance']);
       expect(area.classList.contains('asys-fact--strong')).toBe(false);
       expect(collapsed(area.querySelector('.asys-visually-hidden'))).toBe('Area:');
       expect(visibleText(area)).toBe('Home');
@@ -412,22 +368,26 @@ describe('TopPick', () => {
       host.area.set(null);
       await fixture.whenStable();
 
-      expect(factKinds()).toEqual(['stopwatch', 'quadrant']);
+      expect(factKinds()).toEqual(['stopwatch', 'importance']);
     });
 
-    it('end with the quadrant chip, which follows the quadrant', async () => {
+    it('end with the Importance label, which follows the level', async () => {
       const { fixture, host, facts } = await setup();
-      const chip = (): HTMLElement => must(facts().at(-1));
+      const label = (): HTMLElement => must(facts().at(-1));
 
-      expect(chip().hasAttribute('asys-quadrant-label')).toBe(true);
-      expect(chip().classList.contains('asys-quadrant--plan')).toBe(true);
-      expect(collapsed(chip())).toBe('Quadrant: Plan');
+      expect(label().hasAttribute('asys-importance-label')).toBe(true);
+      expect(collapsed(label())).toBe('Importance: High');
+      expect(visibleText(label())).toBe('High');
 
-      host.quadrant.set(Quadrant.Do);
+      host.importance.set(Importance.Normal);
       await fixture.whenStable();
 
-      expect(chip().classList.contains('asys-quadrant--do')).toBe(true);
-      expect(collapsed(chip())).toBe('Quadrant: Do');
+      expect(collapsed(label())).toBe('Importance: Normal');
+
+      host.importance.set(Importance.Low);
+      await fixture.whenStable();
+
+      expect(collapsed(label())).toBe('Importance: Low');
     });
   });
 

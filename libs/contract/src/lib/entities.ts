@@ -3,6 +3,7 @@
 import { IsoWeekday } from '@asys/domain';
 import { Schema } from 'effect';
 import {
+  ImportanceSchema,
   PaletteSchema,
   PrivacySchema,
   TaskKindSchema,
@@ -40,7 +41,7 @@ export const TaskSchema = Schema.Struct({
   availableFrom: Schema.NullOr(DateSpecSchema),
   due: Schema.NullOr(DateSpecSchema),
   estimateMinutes: Schema.NullOr(Schema.Int),
-  important: Schema.NullOr(Schema.Boolean),
+  importance: Schema.NullOr(ImportanceSchema),
   voice: Schema.NullOr(VoiceSchema),
   privacy: Schema.NullOr(PrivacySchema),
   dueMoveCount: Schema.Int,

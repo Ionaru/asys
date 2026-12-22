@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { areaId, captureTask, seedTask } from './support/seed.ts';
+import { areaId, captureTask, Importance, seedTask } from './support/seed.ts';
 import { addDays, localToday } from './support/time.ts';
 
 test.use({ viewport: { width: 375, height: 812 } });
@@ -23,7 +23,7 @@ const seedPhoneTasks = async (page: Page): Promise<string> => {
         : index === 12
           ? TRIAGED_URL_TITLE
           : `Phone width Task ${index}`;
-    const id = await seedTask(page, { title, important: false, estimateMinutes: 25 });
+    const id = await seedTask(page, { title, importance: Importance.Low, estimateMinutes: 25 });
     if (index === 12) urlTaskId = id;
   }
   await page.reload();
@@ -117,7 +117,11 @@ test('No sideways scroll on Settings, Areas and the account at phone width', asy
 });
 
 test('The bottom nav centres its destinations when Capture is not shown', async ({ page }) => {
-  await seedTask(page, { title: 'Centred nav Task', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Centred nav Task',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
   const nav = page.getByRole('navigation', { name: 'Primary' });
   const capture = page.getByRole('button', { name: 'Capture' });
@@ -156,7 +160,7 @@ test('The Task editor has no nav, its footer clears the card and nothing scrolls
 }) => {
   const taskId = await seedTask(page, {
     title: 'Editor phone Task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     captureText: 'Some notes captured with the Task',
   });
@@ -315,13 +319,17 @@ test('The Task editor sheets give an empty status no room and line up the Blocke
 }) => {
   const taskId = await seedTask(page, {
     title: 'Sheet layout Task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
     due: { date: addDays(localToday().date, 2), time: '12:00' },
   });
-  await seedTask(page, { title: 'Sheet layout blocker', important: false, estimateMinutes: 5 });
+  await seedTask(page, {
+    title: 'Sheet layout blocker',
+    importance: Importance.Low,
+    estimateMinutes: 5,
+  });
   const longTitle = 'A Task with a title long enough to wrap onto a second line of the sheet';
-  await seedTask(page, { title: longTitle, important: false, estimateMinutes: 5 });
+  await seedTask(page, { title: longTitle, importance: Importance.Low, estimateMinutes: 5 });
   await page.goto(`/tasks/${taskId}`);
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Sheet layout Task');
 
@@ -493,13 +501,55 @@ test('On the Inbox, the open quick add leaves Drop and Triage clear of it and of
 });
 
 for (const width of [320, 375]) {
+  test.describe(`The Triage card at ${width} wide`, () => {
+    test.use({ viewport: { width, height: 812 } });
+
+    test('The three Importance segments sit on one row with their labels whole', async ({
+      page,
+    }) => {
+      await captureTask(page, { title: 'Segment width Task' });
+      await page.goto('/inbox');
+      const card = page.getByRole('region', { name: 'Task to triage' });
+      const segments = card.getByRole('group', { name: 'Importance' }).getByRole('button');
+      await expect(segments).toHaveText(['Low', 'Normal', 'High']);
+
+      const measured = await segments.evaluateAll((buttons) =>
+        buttons.map((button) => ({
+          label: button.textContent?.trim(),
+          top: button.getBoundingClientRect().top,
+          scroll: button.scrollWidth,
+          client: button.clientWidth,
+        })),
+      );
+      const detail = JSON.stringify(measured);
+      for (const segment of measured) {
+        expect(segment.top, detail).toBeCloseTo(measured[0].top, 0);
+        expect(segment.scroll, detail).toBeLessThanOrEqual(segment.client);
+      }
+
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        bodyScroll: document.body.scrollWidth,
+      }));
+      expect(widths.scroll, 'documentElement scrollWidth').toBeLessThanOrEqual(widths.client);
+      expect(widths.bodyScroll, 'body scrollWidth').toBeLessThanOrEqual(widths.client);
+    });
+  });
+}
+
+for (const width of [320, 375]) {
   test.describe(`The Current Area control at ${width} wide`, () => {
     test.use({ viewport: { width, height: 812 } });
 
     test('The control and the More link fit beside the heading without sideways scroll', async ({
       page,
     }) => {
-      await seedTask(page, { title: 'Header width Task', important: false, estimateMinutes: 25 });
+      await seedTask(page, {
+        title: 'Header width Task',
+        importance: Importance.Low,
+        estimateMinutes: 25,
+      });
       await page.goto('/now');
       const control = page.getByRole('combobox', { name: 'Current Area' });
       const more = page.getByRole('link', { name: 'More: Settings' });
