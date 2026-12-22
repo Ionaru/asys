@@ -2,6 +2,7 @@
 import {
   ChangeEntity,
   ChangeOp,
+  Importance,
   Palette,
   Privacy,
   TaskKind,
@@ -9,7 +10,16 @@ import {
   Voice,
 } from '@asys/domain';
 import { describe, expect, it } from 'vitest';
-import { changeEntity, changeOp, palette, privacy, taskKind, taskStatus, voice } from './schema';
+import {
+  changeEntity,
+  changeOp,
+  importance,
+  palette,
+  privacy,
+  taskKind,
+  taskStatus,
+  voice,
+} from './schema';
 
 // schema.ts cannot import the domain enums at runtime (drizzle-kit's loader
 // cannot resolve the path alias), so these tests keep the two copies equal.
@@ -18,6 +28,7 @@ describe('database enums match the domain enums', () => {
   it.each([
     ['taskKind', taskKind.enumValues, Object.values(TaskKind)],
     ['taskStatus', taskStatus.enumValues, Object.values(TaskStatus)],
+    ['importance', importance.enumValues, Object.values(Importance)],
     ['voice', voice.enumValues, Object.values(Voice)],
     ['privacy', privacy.enumValues, Object.values(Privacy)],
     ['palette', palette.enumValues, Object.values(Palette)],

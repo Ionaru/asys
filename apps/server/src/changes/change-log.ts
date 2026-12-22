@@ -14,6 +14,7 @@ import { ChangeEntity, ChangeOp, type Change } from '@asys/domain';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { Effect, Schema } from 'effect';
 import { Db } from '../db/database';
+import { importanceOf, importantOf } from '../db/importance-columns';
 import { changeCounters, changeLog } from '../db/schema';
 import { withOwner } from '../db/with-owner';
 
@@ -40,7 +41,11 @@ export const lockCounter = Effect.gen(function* () {
 const encodeData = (change: Change): unknown => {
   switch (change.entity) {
     case ChangeEntity.Task:
-      return Schema.encodeSync(TaskSchema)(change.after);
+      // The previous release cannot decode a stored Task without `important`.
+      return {
+        ...Schema.encodeSync(TaskSchema)(change.after),
+        important: importantOf(change.after.importance),
+      };
     case ChangeEntity.Blocker:
       return change.op === ChangeOp.Remove
         ? null
@@ -83,16 +88,27 @@ export const appendChanges = (ownerId: string, lastSeq: number, changes: Readonl
     return newSeq;
   });
 
+/** Stored data in the current shape: an entry outlives the release that wrote it. */
+const upgradeData = (entity: ChangeEntity, data: unknown): unknown => {
+  if (typeof data !== 'object' || data === null) return data;
+
+  // Area entries written before Area.palette existed have no `palette` key; read them as null.
+  if (entity === ChangeEntity.Area && !('palette' in data)) return { ...data, palette: null };
+
+  // Task entries from before Task.importance, or from a rollback, hold only `important`.
+  if (entity === ChangeEntity.Task && !('importance' in data) && 'important' in data) {
+    const { important } = data;
+    if (important === null || typeof important === 'boolean') {
+      return { ...data, importance: importanceOf(important, null) };
+    }
+  }
+
+  return data;
+};
+
 const rowToEntry = (row: typeof changeLog.$inferSelect): ChangeEntry => {
   const { seq, entity, op, entityId } = row;
-  // Area entries written before Area.palette existed have no `palette` key; read them as null.
-  const data =
-    entity === ChangeEntity.Area &&
-    typeof row.data === 'object' &&
-    row.data !== null &&
-    !('palette' in row.data)
-      ? { ...row.data, palette: null }
-      : row.data;
+  const data = upgradeData(entity, row.data);
   const raw =
     entity === ChangeEntity.Settings
       ? { seq, entity, op, after: data }

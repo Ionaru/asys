@@ -15,6 +15,7 @@ import {
   type Task,
 } from '@asys/domain';
 import { assert, describe, it, layer } from '@effect/vitest';
+import { eq, sql } from 'drizzle-orm';
 import { Effect } from 'effect';
 import { removeOwner } from '../test/owners';
 import { Db, appDatabase } from './database';
@@ -103,6 +104,18 @@ const insertAndReadReviewItems = (owner: string, input: readonly ReviewItem[]) =
 const byId = <T extends { readonly id: string }>(items: readonly T[]) =>
   items.toSorted((a, b) => a.id.localeCompare(b.id));
 
+/** Writes `important` alone, as the previous release does, and reads the Task's level back. */
+const levelAfterOldWrite = (owner: string, id: string, important: boolean | null) =>
+  withOwner(
+    owner,
+    Effect.gen(function* () {
+      const db = yield* Db;
+      yield* db.execute(sql`update tasks set important = ${important} where id = ${id}`);
+      const rows = yield* db.select().from(tasks).where(eq(tasks.id, id));
+      return rows.map(rowToTask).map((t) => t.importance);
+    }),
+  );
+
 layer(appDatabase())('mappers against the database', (it) => {
   it.effect('a task with every field set survives a round trip', () =>
     Effect.gen(function* () {
@@ -152,7 +165,7 @@ layer(appDatabase())('mappers against the database', (it) => {
     }),
   );
 
-  it.effect('important false and sub-second instants survive a round trip', () =>
+  it.effect('Importance Low and sub-second instants survive a round trip', () =>
     Effect.gen(function* () {
       const owner = randomUUID();
       const input = task({
@@ -165,6 +178,57 @@ layer(appDatabase())('mappers against the database', (it) => {
 
       yield* removeOwner(owner);
       assert.deepStrictEqual(result, [input]);
+    }),
+  );
+
+  it.effect('a Task of every Importance level, or none, survives a round trip', () =>
+    Effect.gen(function* () {
+      const owner = randomUUID();
+      const input = [Importance.High, Importance.Normal, Importance.Low, null].map((importance) =>
+        task({ importance }),
+      );
+      const result = yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          yield* db.insert(tasks).values(input.map((t) => taskToRow(owner, t)));
+          const rows = yield* db.select().from(tasks);
+          return rows.map(rowToTask);
+        }),
+      );
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(byId(result), byId(input));
+    }),
+  );
+
+  it.effect('a write of important alone decides the level of a High Task', () =>
+    Effect.gen(function* () {
+      const owner = randomUUID();
+      const input = task({ importance: Importance.High });
+      yield* insertAndReadTask(owner, input);
+
+      const unimportant = yield* levelAfterOldWrite(owner, input.id, false);
+      const untriaged = yield* levelAfterOldWrite(owner, input.id, null);
+      const important = yield* levelAfterOldWrite(owner, input.id, true);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(unimportant, [Importance.Low]);
+      assert.deepStrictEqual(untriaged, [null]);
+      assert.deepStrictEqual(important, [Importance.High]);
+    }),
+  );
+
+  it.effect('a Low Task marked important by a write of that column alone reads as Normal', () =>
+    Effect.gen(function* () {
+      const owner = randomUUID();
+      const input = task({ importance: Importance.Low });
+      yield* insertAndReadTask(owner, input);
+
+      const important = yield* levelAfterOldWrite(owner, input.id, true);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(important, [Importance.Normal]);
     }),
   );
 
@@ -308,6 +372,18 @@ layer(appDatabase())('mappers against the database', (it) => {
 });
 
 describe('taskToRow', () => {
+  it.each([
+    [Importance.High, true],
+    [Importance.Normal, true],
+    [Importance.Low, false],
+    [null, null],
+  ])('writes the level %s beside important %s', (importance, important) => {
+    const row = taskToRow(randomUUID(), task({ importance }));
+
+    assert.strictEqual(row.importance, importance);
+    assert.strictEqual(row.important, important);
+  });
+
   it('splits the date specs into date and time columns and writes instants as dates', () => {
     const owner = randomUUID();
     const row = taskToRow(

@@ -16,6 +16,7 @@ These four are also in ADR 0006's consequences.
 ### The PWA shell
 
 - A cached old PWA can talk to a newer server until Slice 4's rules-version check; the update prompt narrows this.
+- A PWA from before rules 0.9.0 keeps its own ranking and its Quadrant until it is reloaded. It shows a High Task as important, and can only set Normal and Low, so turning Importance off and on again there leaves a High Task Normal. After a rollback, a new PWA still cached on a device cannot Triage, and its Importance edits are answered as saved but change nothing, until it is reloaded.
 - Offline, the screens show "Loading…" under "ASYS cannot reach the server.", because the working set lives in memory until Slice 4 keeps it in IndexedDB; captures fail as Not captured rows. A device keeps the sign-in only once a build from 2026-10-22 on has seen it signed in, so the first launch after that update, if offline, still waits up to 10 s for `/me` before it shows anything, as does a launch on a device that was never signed in.
 - A remembered launch whose session has ended (an expired cookie, a revocation from another device) shows the signed-in screens until `/me` answers 401, then goes to sign-in.
 - `animate.enter` and `animate.leave` do nothing in jsdom, so the unit tests cannot show that `animation: none` removes an element at once; that is checked in a browser.
@@ -34,6 +35,7 @@ These four are also in ADR 0006's consequences.
 - The Area editor keeps its inputs enabled while sending; only Save or Create is disabled. A missing Area offers "Go to Areas".
 - Areas cannot be deleted, because no command exists, and Privacy gets no UI until Stage 2.
 - The initial bundle is over its 650 kB warning budget (the error stays at 1 MB): it was 664 kB when the Triage card merged on 2026-10-27. About 105 kB of it is the Font Awesome Angular component and its SVG core; an Icon component that drew the same icon definitions as inline SVG measured 104.57 kB less (2026-10-09).
+- After a rollback, High shows as important like Normal does, and comes back as High after the roll-forward unless the previous release set the Task to not important. A device that syncs through change-log entries the previous release wrote shows such a Task as Normal until its next snapshot, at the latest on its next launch.
 
 ### Deployment
 
@@ -114,6 +116,8 @@ The design-system note from the Done work goes into the design system artifact o
 
 ## Later work
 
+- The server's translation for old PWAs (`apps/server/src/http/legacy-importance.ts`, and the old form that `apps/server/src/commands/request-hash.ts` hashes) can go once every device has loaded a PWA with rules 0.9.0 or later. That takes `important` off `/v1`, while ADR 0003 allows only additive changes, so settle then whether that holds as long as the PWA is the only client.
+- Dropping `tasks.important`, over three releases so that each works with the one before it. First backfill `importance` with the rule of `importance-columns.ts` and read it alone while still writing both, together with the change log's `important`. Then remove `important` from `schema.ts` and the change log, so that release neither selects nor writes it: Drizzle names every declared column in a select and an insert, so a release that still declares it fails once it is gone. Delete the `DROP COLUMN` that drizzle-kit generates for this and keep its snapshot, so the column stays. Only the release after that drops it, in a `drizzle-kit generate --custom` migration. The backfill needs `ALTER TABLE tasks NO FORCE ROW LEVEL SECURITY` before its UPDATE and FORCE after it in the same migration, because `asys_owner` otherwise sees no rows and the UPDATE silently changes nothing.
 - Publishing `@ionaru/effect-passkeys` on JSR needs a `jsr.json`, `npm:` import mappings, and a check of extensionless imports and slow types (`--allow-slow-types` is likely).
 - A one-time hint that teaches the swipe, decided after the phone check. Revisit the "Needs an Estimate" copy with it.
 - An optimistic Inbox count for queued captures, only if the phone check shows the badge lagging.

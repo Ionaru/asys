@@ -4,6 +4,7 @@ import { AreaSchema, ChangesExpired, TaskSchema } from '@asys/contract';
 import {
   ChangeEntity,
   ChangeOp,
+  Importance,
   Palette,
   TaskKind,
   TaskStatus,
@@ -146,14 +147,14 @@ layer(appDatabase())('appendChanges', (it) => {
             entity: ChangeEntity.Task,
             op: ChangeOp.Put,
             entityId: a.id,
-            data: Schema.encodeSync(TaskSchema)(a),
+            data: { ...Schema.encodeSync(TaskSchema)(a), important: null },
           },
           {
             seq: 2,
             entity: ChangeEntity.Task,
             op: ChangeOp.Put,
             entityId: b.id,
-            data: Schema.encodeSync(TaskSchema)(b),
+            data: { ...Schema.encodeSync(TaskSchema)(b), important: null },
           },
         ],
       );
@@ -172,6 +173,32 @@ layer(appDatabase())('appendChanges', (it) => {
       assert.strictEqual(afterEmpty, 4);
       assert.strictEqual(log.length, 4);
       assert.strictEqual(counter.lastSeq, 4);
+    }),
+  );
+});
+
+layer(appDatabase())('appendChanges, the stored Task', (it) => {
+  it.effect('holds the level and the important that the previous release reads', () =>
+    Effect.gen(function* () {
+      const owner = yield* newOwner();
+      const high: Task = { ...task(), importance: Importance.High };
+      const normal: Task = { ...task(), importance: Importance.Normal };
+      const low: Task = { ...task(), importance: Importance.Low };
+      const untriaged = task();
+      yield* append(owner, [high, normal, low, untriaged].map(putTask));
+
+      const log = yield* readLog(owner);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(
+        log.map((row) => row.data),
+        [
+          { ...Schema.encodeSync(TaskSchema)(high), importance: 'high', important: true },
+          { ...Schema.encodeSync(TaskSchema)(normal), importance: 'normal', important: true },
+          { ...Schema.encodeSync(TaskSchema)(low), importance: 'low', important: false },
+          { ...Schema.encodeSync(TaskSchema)(untriaged), importance: null, important: null },
+        ],
+      );
     }),
   );
 });
@@ -321,6 +348,56 @@ layer(appDatabase())('changesSince', (it) => {
         { seq: 1, entity: ChangeEntity.Area, op: ChangeOp.Put, id: old.id, after: old },
         { seq: 2, entity: ChangeEntity.Area, op: ChangeOp.Put, id: kept.id, after: kept },
       ]);
+    }),
+  );
+
+  it.effect('reads a Task entry stored without an importance key from its important', () =>
+    Effect.gen(function* () {
+      const owner = yield* newOwner();
+      const oldTasks = [
+        { important: true, after: { ...task(), importance: Importance.Normal } },
+        { important: false, after: { ...task(), importance: Importance.Low } },
+        { important: null, after: { ...task(), importance: null } },
+      ];
+      const kept: Task = { ...task(), importance: Importance.High };
+      // As the previous release wrote them: `important` and no importance key.
+      const legacyRows = oldTasks.map(({ important, after }) => {
+        const { importance: _importance, ...encoded } = Schema.encodeSync(TaskSchema)(after);
+        return { id: after.id, data: { ...encoded, important } };
+      });
+      yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          const counter = yield* lockCounter;
+          yield* db.insert(changeLog).values(
+            legacyRows.map(({ id, data }, index) => ({
+              ownerId: owner,
+              seq: counter.lastSeq + index + 1,
+              entity: ChangeEntity.Task,
+              entityId: id,
+              op: ChangeOp.Put,
+              data,
+            })),
+          );
+          yield* db
+            .update(changeCounters)
+            .set({ lastSeq: counter.lastSeq + legacyRows.length })
+            .where(eq(changeCounters.ownerId, owner));
+        }),
+      );
+      yield* append(owner, [putTask(kept)]);
+
+      const result = yield* changesSince(owner, 0);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(result.entries, [
+        ...oldTasks.map(({ after }, index) => ({ seq: index + 1, ...putTask(after) })),
+        { seq: 4, ...putTask(kept) },
+      ]);
+      for (const entry of result.entries) {
+        assert.isFalse('after' in entry && 'important' in entry.after);
+      }
     }),
   );
 

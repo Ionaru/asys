@@ -137,6 +137,10 @@ describe('OpenAPI component names', () => {
     expect(schemas['BlockerLink']?.properties?.['taskId']?.type).toBe('string');
   });
 
+  it('has no property important', () => {
+    expect(JSON.stringify(spec)).not.toContain('"important"');
+  });
+
   it('models Command as a union of its 13 named members', () => {
     expect(schemas['Command']?.anyOf).toHaveLength(13);
     const refs = (schemas['Command']?.anyOf ?? []).map((node) => node.$ref).sort();

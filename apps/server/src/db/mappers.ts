@@ -3,11 +3,11 @@ import {
   type Area,
   type BlockerLink,
   type DateSpec,
-  Importance,
   type ReviewItem,
   type Settings,
   type Task,
 } from '@asys/domain';
+import { importanceOf, importantOf } from './importance-columns';
 import type { areas, reviewItems, settings, taskBlockers, tasks } from './schema';
 
 const specToColumns = (spec: DateSpec | null) => ({
@@ -38,7 +38,8 @@ export const taskToRow = (ownerId: string, task: Task): typeof tasks.$inferInser
     dueDate: due.date,
     dueTime: due.time,
     estimateMinutes: task.estimateMinutes,
-    important: task.importance === null ? null : task.importance !== Importance.Low,
+    important: importantOf(task.importance),
+    importance: task.importance,
     voice: task.voice,
     privacy: task.privacy,
     dueMoveCount: task.dueMoveCount,
@@ -59,7 +60,7 @@ export const rowToTask = (row: typeof tasks.$inferSelect): Task => ({
   availableFrom: columnsToSpec(row.availableFromDate, row.availableFromTime),
   due: columnsToSpec(row.dueDate, row.dueTime),
   estimateMinutes: row.estimateMinutes,
-  importance: row.important === null ? null : row.important ? Importance.Normal : Importance.Low,
+  importance: importanceOf(row.important, row.importance),
   voice: row.voice,
   privacy: row.privacy,
   dueMoveCount: row.dueMoveCount,

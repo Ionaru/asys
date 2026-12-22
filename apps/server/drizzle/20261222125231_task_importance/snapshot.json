@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "bffb706a-0eed-4d5d-a7a5-fa6e5d2a9f68",
+  "prevIds": [
+    "b896aae5-c122-4bc5-92de-43d9df6c9c8e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "importance"
+      ],
+      "writes": [
+        "s|enum|public.importance",
+        "n|enum|public.importance",
+        "e|enum|public.importance",
+        "n|type|public.importance"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "tasks",
+        "importance"
+      ],
+      "writes": [
+        "s|col|public.tasks.importance",
+        "n|col|public.tasks.importance",
+        "e|col|public.tasks.importance"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|enum|public.importance"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "importance",
+        "values": [
+          "high",
+          "normal",
+          "low"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "importance",
+        "type": "importance",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

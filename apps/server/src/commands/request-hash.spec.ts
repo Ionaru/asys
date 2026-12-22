@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { createHash } from 'node:crypto';
 import type { CommandRequest } from '@asys/contract';
-import { CommandTag } from '@asys/domain';
+import { CommandTag, Importance } from '@asys/domain';
 import { assert, describe, it } from '@effect/vitest';
 import { canonicalJson, requestHash } from './request-hash';
 
@@ -65,5 +65,64 @@ describe('requestHash', () => {
     });
 
     assert.notStrictEqual(requestHash(edit(1)), requestHash(edit(2)));
+  });
+
+  // The release before rules 0.9.0 hashed `important`, and either release may see the retry of a
+  // Command that the other one applied.
+  describe('of a Command with an Importance', () => {
+    const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+    const triage = (importance: Importance): CommandRequest => ({
+      _tag: CommandTag.TriageTask,
+      idempotencyKey: key,
+      taskId,
+      importance,
+      estimateMinutes: 15,
+    });
+
+    const edit = (importance: Importance | null): CommandRequest => ({
+      _tag: CommandTag.EditTask,
+      idempotencyKey: key,
+      taskId,
+      patch: { title: 'a', importance },
+    });
+
+    it.each([
+      [Importance.Normal, true],
+      [Importance.Low, false],
+    ])('is the hash the previous release gave a TriageTask: %s as %s', (importance, important) => {
+      assert.strictEqual(
+        requestHash(triage(importance)),
+        sha256(
+          `{"_tag":"TriageTask","estimateMinutes":15,"idempotencyKey":"${key}","important":${important},"taskId":"${taskId}"}`,
+        ),
+      );
+    });
+
+    it.each([
+      [Importance.Normal, true],
+      [Importance.Low, false],
+      [null, null],
+    ])('is the hash the previous release gave an EditTask: %s as %s', (importance, important) => {
+      assert.strictEqual(
+        requestHash(edit(importance)),
+        sha256(
+          `{"_tag":"EditTask","idempotencyKey":"${key}","patch":{"important":${important},"title":"a"},"taskId":"${taskId}"}`,
+        ),
+      );
+    });
+
+    it('keeps High apart from Normal, because the previous release has no form for it', () => {
+      assert.strictEqual(
+        requestHash(triage(Importance.High)),
+        sha256(
+          `{"_tag":"TriageTask","estimateMinutes":15,"idempotencyKey":"${key}","importance":"high","taskId":"${taskId}"}`,
+        ),
+      );
+      assert.notStrictEqual(
+        requestHash(edit(Importance.High)),
+        requestHash(edit(Importance.Normal)),
+      );
+    });
   });
 });

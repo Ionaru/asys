@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import { API_VERSION } from '@asys/contract';
-import { Importance, RULES_VERSION } from '@asys/domain';
+import {
+  ChangeEntity,
+  Importance,
+  RULES_VERSION,
+  TaskStatus,
+  TransitionResultTag,
+} from '@asys/domain';
 import { assert, layer } from '@effect/vitest';
 import { Effect } from 'effect';
 import { appDatabase } from '../db/database';
-import { makeHttp, signUpOverHttp } from '../test/http';
+import { type Http, makeHttp, signUpOverHttp, toReply } from '../test/http';
 
 // These tests run against the real database (docker compose) through the web handler, on the
 // real clock. Tests never print the session cookie.
@@ -20,6 +26,107 @@ const capture = (overrides: Record<string, unknown> = {}) => ({
   captureText: 'buy milk',
   ...overrides,
 });
+
+const triage = (taskId: string, fields: Record<string, unknown>) => ({
+  _tag: 'TriageTask',
+  idempotencyKey: randomUUID(),
+  taskId,
+  estimateMinutes: 15,
+  ...fields,
+});
+
+const edit = (taskId: string, patch: Record<string, unknown>) => ({
+  _tag: 'EditTask',
+  idempotencyKey: randomUUID(),
+  taskId,
+  patch,
+});
+
+interface TaskBody {
+  readonly id: string;
+  readonly title: string;
+  readonly importance?: Importance | null;
+  readonly important?: boolean | null;
+}
+
+interface SnapshotBody {
+  readonly tasks: ReadonlyArray<TaskBody>;
+  readonly blockers: ReadonlyArray<object>;
+  readonly areas: ReadonlyArray<{ readonly activeHours: unknown }>;
+  readonly reviewItems: ReadonlyArray<object>;
+  readonly settings: object;
+}
+
+interface EntryBody {
+  readonly entity: ChangeEntity;
+  readonly id?: string;
+  readonly after?: object;
+}
+
+const signedUp = Effect.gen(function* () {
+  const http = yield* makeHttp();
+  const { cookie } = yield* signUpOverHttp(http);
+
+  return { http, cookie };
+});
+
+const command = (http: Http, cookie: string, body: unknown) =>
+  Effect.gen(function* () {
+    const reply = yield* http.send('/v1/commands', { cookie, body });
+    assert.strictEqual(reply.status, 200);
+    assert.strictEqual(
+      (reply.json as { _tag?: string } | undefined)?._tag,
+      TransitionResultTag.Applied,
+    );
+
+    return reply;
+  });
+
+const captured = (http: Http, cookie: string) =>
+  Effect.gen(function* () {
+    const taskId = randomUUID();
+    yield* command(http, cookie, capture({ taskId }));
+
+    return taskId;
+  });
+
+const snapshotOf = (http: Http, cookie: string) =>
+  Effect.gen(function* () {
+    const reply = yield* http.send('/v1/snapshot', { cookie });
+    assert.strictEqual(reply.status, 200);
+
+    return reply.json as SnapshotBody;
+  });
+
+const taskOf = (http: Http, cookie: string, taskId: string) =>
+  Effect.gen(function* () {
+    const snapshot = yield* snapshotOf(http, cookie);
+    const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
+    assert.isDefined(task);
+
+    return task as TaskBody;
+  });
+
+const assertLevel = (
+  task: TaskBody,
+  importance: Importance | null,
+  important: boolean | null,
+): void => {
+  assert.strictEqual(task.importance, importance);
+  assert.strictEqual(task.important, important);
+};
+
+// Sends the body as written, so that it can be empty or not JSON.
+const sendRaw = (http: Http, cookie: string, body: string) =>
+  Effect.gen(function* () {
+    const response = yield* http.fetch('/v1/commands', {
+      method: 'POST',
+      headers: { cookie },
+      body,
+    });
+
+    return yield* Effect.promise(() => toReply(response));
+  });
 
 layer(appDatabase(), { excludeTestServices: true })('data endpoints', (it) => {
   it.effect(
@@ -143,6 +250,335 @@ layer(appDatabase(), { excludeTestServices: true })('data endpoints', (it) => {
 
         const unknownTag = yield* http.send('/v1/commands', { cookie, body: { _tag: 'Nope' } });
         assert.strictEqual(unknownTag.status, 400);
+        assert.strictEqual(unknownTag.text, '');
+
+        for (const body of ['', 'not json', '{"_tag":']) {
+          const reply = yield* sendRaw(http, cookie, body);
+          assert.strictEqual(reply.status, 400);
+          assert.strictEqual(reply.text, '');
+        }
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'applies an old TriageTask with important as Normal or Low',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+
+        for (const [important, importance] of [
+          [true, Importance.Normal],
+          [false, Importance.Low],
+        ] as const) {
+          const taskId = yield* captured(http, cookie);
+          yield* command(http, cookie, triage(taskId, { important }));
+
+          assertLevel(yield* taskOf(http, cookie, taskId), importance, important);
+        }
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'applies the important of an old EditTask patch',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+        yield* command(http, cookie, triage(taskId, { importance: Importance.High }));
+
+        yield* command(http, cookie, edit(taskId, { important: false }));
+        assertLevel(yield* taskOf(http, cookie, taskId), Importance.Low, false);
+
+        yield* command(http, cookie, edit(taskId, { important: true }));
+        assertLevel(yield* taskOf(http, cookie, taskId), Importance.Normal, true);
+
+        yield* command(http, cookie, edit(taskId, { important: null }));
+        assertLevel(yield* taskOf(http, cookie, taskId), null, null);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'changes both the title and the Importance of an old EditTask patch',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+        yield* command(http, cookie, triage(taskId, { importance: Importance.High }));
+
+        yield* command(http, cookie, edit(taskId, { title: 'Buy oat milk', important: false }));
+
+        const task = yield* taskOf(http, cookie, taskId);
+        assert.strictEqual(task.title, 'Buy oat milk');
+        assertLevel(task, Importance.Low, false);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'follows importance when a body has both keys',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+        const both = { importance: Importance.High, important: false };
+
+        yield* command(http, cookie, triage(taskId, both));
+        assertLevel(yield* taskOf(http, cookie, taskId), Importance.High, true);
+
+        yield* command(http, cookie, edit(taskId, { importance: Importance.Low }));
+        yield* command(http, cookie, edit(taskId, both));
+        assertLevel(yield* taskOf(http, cookie, taskId), Importance.High, true);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'answers 400 with an empty body for a TriageTask without a usable Importance',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+
+        for (const fields of [{}, { important: 'yes' }]) {
+          const reply = yield* http.send('/v1/commands', {
+            cookie,
+            body: triage(taskId, fields),
+          });
+          assert.strictEqual(reply.status, 400);
+          assert.strictEqual(reply.text, '');
+        }
+
+        assertLevel(yield* taskOf(http, cookie, taskId), null, null);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'serves importance and important on every Task in the snapshot',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const expected = [
+          [Importance.High, true],
+          [Importance.Normal, true],
+          [Importance.Low, false],
+          [null, null],
+        ] as const;
+        const taskIds: Array<string> = [];
+        for (const [importance] of expected) {
+          const taskId = yield* captured(http, cookie);
+          taskIds.push(taskId);
+          if (importance !== null) {
+            yield* command(http, cookie, triage(taskId, { importance }));
+          }
+        }
+
+        const { tasks } = yield* snapshotOf(http, cookie);
+
+        assert.strictEqual(tasks.length, expected.length);
+        for (const [index, [importance, important]] of expected.entries()) {
+          const task = tasks.find((candidate) => candidate.id === taskIds[index]);
+          assert.isDefined(task);
+          assert.include(task, { importance, important });
+        }
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'serves important on every Task put in the changes and on no other entry',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const first = yield* captured(http, cookie);
+        const second = yield* captured(http, cookie);
+        for (const importance of [Importance.High, Importance.Normal, Importance.Low]) {
+          yield* command(
+            http,
+            cookie,
+            importance === Importance.High
+              ? triage(first, { importance })
+              : edit(first, { importance }),
+          );
+        }
+        const linkId = randomUUID();
+        yield* command(http, cookie, {
+          _tag: 'AddBlocker',
+          idempotencyKey: randomUUID(),
+          linkId,
+          taskId: first,
+          blockerId: second,
+        });
+        yield* command(http, cookie, {
+          _tag: 'RemoveBlocker',
+          idempotencyKey: randomUUID(),
+          linkId,
+        });
+        const { areas } = yield* snapshotOf(http, cookie);
+        yield* command(http, cookie, {
+          _tag: 'CreateArea',
+          idempotencyKey: randomUUID(),
+          areaId: randomUUID(),
+          name: 'Garden',
+          activeHours: areas[0].activeHours,
+          defaultPrivacy: null,
+        });
+        yield* command(http, cookie, {
+          _tag: 'SetUrgencyWindow',
+          idempotencyKey: randomUUID(),
+          days: 3,
+        });
+        yield* command(http, cookie, {
+          _tag: 'CompleteTask',
+          idempotencyKey: randomUUID(),
+          taskId: second,
+        });
+        const dropped = yield* http.send('/v1/commands', {
+          cookie,
+          body: {
+            _tag: 'DropTask',
+            idempotencyKey: randomUUID(),
+            taskId: second,
+            expect: { status: TaskStatus.Open },
+          },
+        });
+        assert.strictEqual(
+          (dropped.json as { _tag?: string } | undefined)?._tag,
+          TransitionResultTag.NotApplicable,
+        );
+
+        const reply = yield* http.send('/v1/changes?after=0', { cookie });
+        assert.strictEqual(reply.status, 200);
+        const { entries } = reply.json as { entries: ReadonlyArray<EntryBody> };
+
+        const taskPuts = entries.filter((entry) => entry.entity === ChangeEntity.Task);
+        const levelsOf = (taskId: string) =>
+          taskPuts
+            .filter((entry) => entry.id === taskId)
+            .map((entry) => {
+              const { importance, important } = entry.after as TaskBody;
+
+              return [importance, important];
+            });
+        assert.deepStrictEqual(levelsOf(first), [
+          [null, null],
+          [Importance.High, true],
+          [Importance.Normal, true],
+          [Importance.Low, false],
+        ]);
+        assert.deepStrictEqual(levelsOf(second), [
+          [null, null],
+          [null, null],
+        ]);
+
+        const others = entries.filter((entry) => entry.entity !== ChangeEntity.Task);
+        for (const entity of [
+          ChangeEntity.Blocker,
+          ChangeEntity.Area,
+          ChangeEntity.Settings,
+          ChangeEntity.ReviewItem,
+        ]) {
+          assert.isTrue(others.some((entry) => entry.entity === entity));
+        }
+        for (const entry of others) {
+          assert.notProperty(entry, 'important');
+          if (entry.after !== undefined) assert.notProperty(entry.after, 'important');
+        }
+
+        const snapshot = yield* snapshotOf(http, cookie);
+        for (const item of [...snapshot.areas, ...snapshot.reviewItems, snapshot.settings]) {
+          assert.notProperty(item, 'important');
+        }
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'applies an old TriageTask sent twice once, also as the same body in the new form',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+        const old = triage(taskId, { important: true });
+
+        const first = yield* command(http, cookie, old);
+        const again = yield* command(http, cookie, old);
+        assert.strictEqual(again.text, first.text);
+
+        // The key is compared on what was applied, so the reloaded PWA may replay it.
+        const reloaded = yield* command(
+          http,
+          cookie,
+          triage(taskId, {
+            idempotencyKey: old.idempotencyKey,
+            importance: Importance.Normal,
+          }),
+        );
+        assert.strictEqual(reloaded.text, first.text);
+
+        const changes = yield* http.send('/v1/changes?after=0', { cookie });
+        assert.strictEqual((changes.json as { seq: number }).seq, 2);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'stores a Review item for an old EditTask without important',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+
+        const reply = yield* http.send('/v1/commands', {
+          cookie,
+          body: { ...edit(taskId, { important: true }), expect: { version: 99 } },
+        });
+        assert.strictEqual(reply.status, 200);
+        assert.strictEqual(
+          (reply.json as { _tag?: string } | undefined)?._tag,
+          TransitionResultTag.NotApplicable,
+        );
+
+        const { reviewItems } = yield* snapshotOf(http, cookie);
+        const stored = JSON.stringify(reviewItems);
+        assert.strictEqual(reviewItems.length, 1);
+        assert.include(stored, '"importance":"normal"');
+        assert.notInclude(stored, '"important"');
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'stores a new TriageTask without important as sent',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+
+        yield* command(http, cookie, triage(taskId, { importance: Importance.High }));
+
+        assertLevel(yield* taskOf(http, cookie, taskId), Importance.High, true);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'rejects an old TriageTask with a fractional estimate with 422 CommandRejected',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const taskId = yield* captured(http, cookie);
+
+        const reply = yield* http.send('/v1/commands', {
+          cookie,
+          body: triage(taskId, { important: true, estimateMinutes: 2.5 }),
+        });
+
+        assert.strictEqual(reply.status, 422);
+        assert.strictEqual((reply.json as { _tag?: string } | undefined)?._tag, 'CommandRejected');
       }),
     TIMEOUT,
   );

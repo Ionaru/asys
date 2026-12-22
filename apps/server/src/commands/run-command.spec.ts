@@ -543,6 +543,28 @@ layer(appDatabase())('runCommand, every command once', (it) => {
     }),
   );
 
+  it.effect('TriageTask with High says High in the snapshot and in the change entry', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(T);
+      const o = yield* newOwner();
+      const c = capture();
+      yield* runCommand(o, c);
+
+      const { before, result, entries, snapshot } = yield* runAndObserve(
+        o,
+        triage(c.taskId, Importance.High, 30),
+      );
+      yield* removeOwner(o);
+
+      assert.deepStrictEqual(result, applied(before + 1));
+      const entry = onlyEntry(entries);
+      assert.strictEqual(entry.entity, ChangeEntity.Task);
+      assert.strictEqual(field(field(entry, 'after'), 'importance'), Importance.High);
+      const stored = snapshot.tasks.find((t) => t.id === c.taskId);
+      assert.strictEqual(stored?.importance, Importance.High);
+    }),
+  );
+
   it.effect('TriageTask carrying a title and a Due persists them with the triage', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(T);
