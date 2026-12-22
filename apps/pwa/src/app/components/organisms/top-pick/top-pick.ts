@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  input,
-  output,
-  ViewEncapsulation,
-} from '@angular/core';
+import { Component, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Importance } from '@asys/domain';
 
@@ -60,9 +52,6 @@ export class TopPick {
 
   readonly overdue = input<boolean>(false);
 
-  /** The Overdue Due fact that opens the reason (`Due yesterday 17:00`), drawn in the danger colour. */
-  readonly dueFact = input<string | null>(null);
-
   readonly canLogProgress = input<boolean>(true);
 
   readonly actionsDisabled = input<boolean>(false);
@@ -73,16 +62,6 @@ export class TopPick {
   readonly done = output<Activation>();
 
   readonly logProgress = output<void>();
-
-  /** The reason split after its Due fact, when the card is Overdue and the reason starts with that fact. */
-  protected readonly reasonParts = computed(() => {
-    const fact = this.dueFact();
-    const reason = this.reason();
-
-    return this.overdue() && fact !== null && reason.startsWith(fact)
-      ? { fact, rest: reason.slice(fact.length) }
-      : null;
-  });
 
   /** Moves focus to the title link (used after Done, so focus lands on the new top pick). */
   focusTitle(): void {

@@ -28,7 +28,7 @@ const DRAFT: TriageDraft = {
   due: null,
 };
 
-const REASON: TriageReason = { importance: Importance.High, text: 'No Due · important' };
+const REASON: TriageReason = { importance: Importance.High, text: 'No Due' };
 
 const must = <T>(value: T | null | undefined, what = 'value'): T => {
   if (value === null || value === undefined) {

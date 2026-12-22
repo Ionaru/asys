@@ -15,7 +15,6 @@ import {
   Importance,
   IsoWeekday,
   pick,
-  reasonFact,
   RejectedReason,
   TaskKind,
   TaskStatus,
@@ -86,7 +85,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   ...extra,
 });
 
-// Overdue and important, so it ranks first.
+// Overdue, so it ranks first.
 const INVOICE = task({
   id: 'invoice',
   title: 'Pay the invoice',
@@ -713,8 +712,7 @@ describe('Now', () => {
       expect(text(must(must(topPick()).querySelector('.asys-top-pick__reason')))).toBe(
         first.reasonText,
       );
-      expect(first.reasonText).toContain('Due');
-      expect(first.reasonText).toContain('important');
+      expect(first.reasonText).toBe('Due Thu 1 Oct');
       expect(text(must(must(topPick()).querySelector('li.asys-importance')))).toBe(
         'Importance: Normal',
       );
@@ -858,22 +856,19 @@ describe('Now', () => {
       });
     });
 
-    describe('the Due fact', () => {
+    describe('the reason of an Overdue Task', () => {
       const dangerOf = (topPick: () => HTMLElement | null): HTMLElement[] =>
         Array.from(must(topPick()).querySelectorAll('.asys-top-pick__reason .asys-danger-text'));
 
-      it('is drawn in danger for an Overdue Task, the reason text staying whole', async () => {
+      it('is drawn in danger as a whole', async () => {
         const { topPick, now, text } = await setup();
         const first = must(now().ranked[0]);
-        const fact = reasonFact(first.task, first.reason, T0, ZONE);
         const reason = must(must(topPick()).querySelector('.asys-top-pick__reason'));
 
         expect(first.reason.overdue).toBe(true);
-        expect(fact).toContain('Due');
-        expect(first.reasonText.startsWith(fact)).toBe(true);
         expect(dangerOf(topPick)).toHaveLength(1);
-        expect(dangerOf(topPick)[0]?.textContent).toBe(fact);
-        expect(text(reason)).toBe(first.reasonText);
+        expect(text(must(dangerOf(topPick)[0]))).toBe('Due Thu 1 Oct');
+        expect(text(reason)).toBe('Due Thu 1 Oct');
       });
 
       it('is not drawn for a Task that is not overdue', async () => {
@@ -887,8 +882,13 @@ describe('Now', () => {
         );
       });
 
-      it('follows the clock: a Task becoming overdue takes the danger fact', async () => {
-        const steady = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+      it('follows the clock: a Task becoming overdue has its reason drawn in danger', async () => {
+        const steady = task({
+          id: 'steady',
+          title: 'Steady one',
+          due: { date: '2026-10-04', time: '18:00' },
+          createdAt: 1,
+        });
         const early = task({
           id: 'early',
           title: 'Early bird',
@@ -897,10 +897,11 @@ describe('Now', () => {
           estimateMinutes: 20,
           createdAt: 2,
         });
-        const { topPick, clockNow, now, settle } = await setup({
+        const { topPick, topTitle, clockNow, now, text, settle } = await setup({
           state: domainState([steady, early]),
         });
 
+        expect(topTitle().textContent?.trim()).toBe('Steady one');
         expect(dangerOf(topPick)).toEqual([]);
 
         clockNow.set(T0 + 16 * MINUTE);
@@ -910,9 +911,7 @@ describe('Now', () => {
 
         expect(first.task.id).toBe('early');
         expect(dangerOf(topPick)).toHaveLength(1);
-        expect(dangerOf(topPick)[0]?.textContent).toBe(
-          reasonFact(first.task, first.reason, T0 + 16 * MINUTE, ZONE),
-        );
+        expect(text(must(dangerOf(topPick)[0]))).toBe(first.reasonText);
       });
     });
   });
@@ -1161,7 +1160,15 @@ describe('Now', () => {
         createdAt: 2,
       });
       const { topTitle, clockNow, settle } = await setup({
-        state: domainState([task({ id: 'steady', title: 'Steady one', createdAt: 1 }), early]),
+        state: domainState([
+          task({
+            id: 'steady',
+            title: 'Steady one',
+            due: { date: '2026-10-04', time: '18:00' },
+            createdAt: 1,
+          }),
+          early,
+        ]),
       });
 
       expect(topTitle().textContent?.trim()).toBe('Steady one');
@@ -2255,7 +2262,12 @@ describe('Now', () => {
   });
 
   describe('when the top pick changes by itself', () => {
-    const STEADY = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+    const STEADY = task({
+      id: 'steady',
+      title: 'Steady one',
+      due: { date: '2026-10-04', time: '18:00' },
+      createdAt: 1,
+    });
 
     // Becomes overdue 15 minutes into the test, so it takes over from Steady.
     const EARLY = task({
@@ -2510,7 +2522,12 @@ describe('Now', () => {
 
     describe('a row form', () => {
       it('stays open, with its text and focus, when the top pick changes by itself', async () => {
-        const steady = task({ id: 'steady', title: 'Steady one', createdAt: 1 });
+        const steady = task({
+          id: 'steady',
+          title: 'Steady one',
+          due: { date: '2026-10-04', time: '18:00' },
+          createdAt: 1,
+        });
         const early = task({
           id: 'early',
           title: 'Early bird',

@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-import {
-  blockedReasons,
-  Importance,
-  isOverdue,
-  quadrant,
-  type BlockerLink,
-  type Task,
-} from '../task';
+import { blockedReasons, Importance, isOverdue, type BlockerLink, type Task } from '../task';
 import { isUrgentBy } from '../task/priority';
 import { availableFromInstant, type Instant, type TimeZone } from '../time';
 import { ExclusionReasonTag, type ExclusionReason, type Reason } from './reason-types';
@@ -20,13 +13,10 @@ export const reasonOf = (
   timeZone: TimeZone,
   urgencyCutoff: () => Instant,
 ): Reason => {
-  const urgent = isUrgentBy(start, urgencyCutoff);
-  const importance = task.importance ?? Importance.Low;
   return {
     overdue: isOverdue(task, now, timeZone),
-    quadrant: quadrant(importance !== Importance.Low, urgent),
-    urgent,
-    importance,
+    urgent: isUrgentBy(start, urgencyCutoff),
+    importance: task.importance ?? Importance.Low,
     latestStart: start,
   };
 };

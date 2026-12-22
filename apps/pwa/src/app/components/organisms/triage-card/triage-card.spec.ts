@@ -20,7 +20,7 @@ const EMPTY: TriageDraft = {
   due: null,
 };
 
-const REASON: TriageReason = { importance: Importance.High, text: 'No Due · important' };
+const REASON: TriageReason = { importance: Importance.High, text: 'No Due' };
 
 @Component({
   imports: [TriageCard],

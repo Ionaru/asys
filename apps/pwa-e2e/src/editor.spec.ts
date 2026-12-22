@@ -198,7 +198,7 @@ test('One tap on Done after typing Notes leaves and saves the Notes', async ({ p
     );
 });
 
-test('One tap on Done right after a tap on Important saves the Importance', async ({ page }) => {
+test('One tap on Done right after a tap on High saves the Importance', async ({ page }) => {
   skipNearMidnight(test);
   await seedTask(page, { title: 'Alpha task', importance: Importance.Low, estimateMinutes: 30 });
   await page.clock.install();
@@ -207,7 +207,7 @@ test('One tap on Done right after a tap on Important saves the Importance', asyn
   await openFromNow(page);
   const sent = recordCommands(page);
 
-  await page.getByRole('button', { name: 'Important', exact: true }).click();
+  await page.getByRole('button', { name: 'High', exact: true }).click();
   await page.getByRole('button', { name: 'Mark Done', exact: true }).click();
   await expect(page).toHaveURL(/\/now$/);
 
@@ -216,7 +216,7 @@ test('One tap on Done right after a tap on Important saves the Importance', asyn
     .poll(() => sent.map((command) => [command.tag, command.patch['importance'], command.status]))
     .toEqual(
       expect.arrayContaining([
-        ['EditTask', true, 200],
+        ['EditTask', Importance.High, 200],
         ['CompleteTask', undefined, 200],
       ]),
     );

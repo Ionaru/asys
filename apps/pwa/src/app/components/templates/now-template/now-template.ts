@@ -35,8 +35,6 @@ export interface NowCard {
   readonly reason: string;
   readonly importance: Importance;
   readonly overdue: boolean;
-  /** The Due fact that opens an Overdue reason, or null. */
-  readonly dueFact: string | null;
   /** The Estimate as text, empty when there is none. */
   readonly estimate: string;
   /** The name of the Task's Area, or null. */

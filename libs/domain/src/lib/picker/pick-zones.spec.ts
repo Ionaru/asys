@@ -13,7 +13,6 @@ import {
   isInInbox,
   isOverdue,
   isUrgentAt,
-  quadrant,
   TaskStatus,
   type BlockerLink,
   type Task,
@@ -90,9 +89,9 @@ describe('pick converts only for a Task that needs it', () => {
 
   const QUIET = {
     ranked: [
-      ['open', 'No Due · important'],
-      ['gone', 'No Due · important'],
-      ['blocker', 'No Due · important'],
+      ['open', 'No Due'],
+      ['gone', 'No Due'],
+      ['blocker', 'No Due'],
     ],
     waiting: [['blocked', 'Blocked by Task blocker']],
   };
@@ -205,7 +204,6 @@ const pickPerTask = (
       const urgent = isUrgentAt(start, now, settings);
       const reason: Reason = {
         overdue: isOverdue(task, now, tz),
-        quadrant: quadrant((task.importance ?? Importance.Low) !== Importance.Low, urgent),
         urgent,
         importance: task.importance ?? Importance.Low,
         latestStart: start,

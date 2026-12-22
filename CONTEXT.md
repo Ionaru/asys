@@ -57,7 +57,7 @@ _Avoid_: Project, list, category
 The times an Area is in use, such as weekdays 8 to 18 for Work; outside them the Picker leaves that Area's Tasks out, unless you picked it as the Current Area.
 
 **Current Area**:
-The Areas whose Tasks Now ranks: the one you picked in Now, kept on that device until it next comes into its Active hours and at the latest until midnight, otherwise every Area within Active hours. Tasks without an Area are always ranked. Now counts the Available Tasks left out only because of their Area, and how many of them are Overdue, without ranking them. It never changes Available, Urgency, Quadrant or Privacy, never reaches Google, and ASYS never moves anything because of it.
+The Areas whose Tasks Now ranks: the one you picked in Now, kept on that device until it next comes into its Active hours and at the latest until midnight, otherwise every Area within Active hours. Tasks without an Area are always ranked. Now counts the Available Tasks left out only because of their Area, and how many of them are Overdue, without ranking them. It never changes Available, Urgency or Privacy, never reaches Google, and ASYS never moves anything because of it.
 _Avoid_: Mode, work mode, personal mode, profile, workspace, focus
 
 **Person**:
@@ -158,17 +158,14 @@ Repeating a set interval after the previous Occurrence was completed or skipped,
 ### Priority
 
 **Importance**:
-Whether a Task is important; always set by you.
+How much a Task matters next to your other Tasks: **High**, **Normal** or **Low**, always set by you, at Triage and whenever it changes. Low means worth doing, but it can wait; it never suggests dropping the Task.
+_Avoid_: Important or not important, Medium (use Normal)
 
 **Urgency**:
 Whether a Task's Latest start falls within your Urgency window (or has passed); always derived, never set by hand. A Task without an Effective due is never urgent.
 
 **Urgency window**:
 How far ahead of a Task's Latest start it counts as urgent; two days unless you change it.
-
-**Quadrant**:
-One of **Do** (important and urgent), **Plan** (important, not urgent), **Delegate** (urgent, not important) and **Drop** (neither), derived from Importance and Urgency and only ever used as a suggestion; a recurring Task is never suggested for Drop.
-_Avoid_: Schedule (use Plan), Eliminate (use Drop)
 
 ### Lifecycle
 
@@ -219,7 +216,7 @@ An Inbox entry ASYS creates when something needs your decision, such as a cancel
 Giving an Inbox Task its Importance and Estimate, which moves it out of the Inbox.
 
 **Picker**:
-The answer to "what should I do now?": the Available Tasks that fit the current Gap, Place, Current voice and Current Area, ranked by Urgency and Importance, each with a reason; while Voice only holds, only Tasks that need a Voice are ranked. Tasks left out only because of their Place, their Voice or Voice only are listed under **Not here** with the reason, and the urgent ones among them are shown above the ranking, except while Voice only holds. It can be filtered to the Tasks that need exactly a given Voice. Shown as **Now** in the app.
+The answer to "what should I do now?": the Available Tasks that fit the current Gap, Place, Current voice and Current Area, ranked by Overdue first, then Urgency, then Importance, then the earliest Latest start, then the order of capture, each with a reason; while Voice only holds, only Tasks that need a Voice are ranked. Tasks left out only because of their Place, their Voice or Voice only are listed under **Not here** with the reason, and the urgent ones among them are shown above the ranking, except while Voice only holds. It can be filtered to the Tasks that need exactly a given Voice. Shown as **Now** in the app.
 
 **Waiting**:
 The Open, triaged Tasks that are not Available, listed under Now with why they wait: not yet Available, or Blocked by other Tasks. They are not ranked.
@@ -243,14 +240,14 @@ A named, specific location with a position and a radius, such as the office; a T
 _Avoid_: Location, context
 
 **Voice**:
-How freely you can talk, in three steps that each allow everything the step before allows: **Silent** (talking would bother others, such as on a train), **Out loud** (you can talk but others hear you, such as at an open-plan desk) and **Closed door** (nobody overhears you, such as at home). A Task or an Activity can need Out loud or Closed door, and one that needs no Voice can be done anywhere, though a Task that needs no Voice is left out while Voice only holds; a Voice is copied from Playbook items and Series like Estimate and Importance, including onto per-member copies, has no Area default, and is not inherited by Subtasks. Voice never changes Available, Urgency or Quadrant, never reaches Google, and ASYS never moves anything because of it.
+How freely you can talk, in three steps that each allow everything the step before allows: **Silent** (talking would bother others, such as on a train), **Out loud** (you can talk but others hear you, such as at an open-plan desk) and **Closed door** (nobody overhears you, such as at home). A Task or an Activity can need Out loud or Closed door, and one that needs no Voice can be done anywhere, though a Task that needs no Voice is left out while Voice only holds; a Voice is copied from Playbook items and Series like Estimate and Importance, including onto per-member copies, has no Area default, and is not inherited by Subtasks. Voice never changes Available or Urgency, never reaches Google, and ASYS never moves anything because of it.
 _Avoid_: Setting, surroundings, context, private or confidential (Privacy is what Google sees)
 
 **Current voice**:
 The Voice ASYS takes you to have now: the one you picked in Now (kept on that phone only, until the next Activity starts or ends and for at most 2 hours), otherwise the Voice that allows least among the Workable Activities under way, otherwise the Voice of the Place you are at; otherwise it is unknown, and the Picker leaves out no Task for its Voice.
 
 **Voice only**:
-A state in which you can talk but cannot use your hands or eyes, such as while driving, so only Tasks that need a Voice can be done, such as calls and Check-ins by phone. It holds while a Workable Activity marked Voice only is under way, unless you pick a Voice in Now, or once you pick Voice only in Now. In Now it is one more choice next to the three Voices: picking it replaces a picked Voice and is kept the same way, and Current voice then comes from the Workable Activities and the Place. Like Voice, it never changes Available, Urgency or Quadrant, never reaches Google, and ASYS never moves anything because of it.
+A state in which you can talk but cannot use your hands or eyes, such as while driving, so only Tasks that need a Voice can be done, such as calls and Check-ins by phone. It holds while a Workable Activity marked Voice only is under way, unless you pick a Voice in Now, or once you pick Voice only in Now. In Now it is one more choice next to the three Voices: picking it replaces a picked Voice and is kept the same way, and Current voice then comes from the Workable Activities and the Place. Like Voice, it never changes Available or Urgency, never reaches Google, and ASYS never moves anything because of it.
 _Avoid_: Driving mode, hands-free, calls only, context
 
 **Voice clash**:

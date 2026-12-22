@@ -4,6 +4,29 @@
 
 `RULES_VERSION` in `src/lib/rules-version.ts` names the rules a front-end derives its values with. Any change to a rule is at least a minor version (ADR 0003).
 
+## 0.9.0 (2026-12-22)
+
+Importance has three levels, and the Quadrant is gone.
+
+### Importance
+
+- A Task's Importance is High, Normal or Low, and none until Triage. `TriageTask` and an edit's patch carry `importance` with a level, where they carried `important` with yes or no. The levels replace 0.1.0's important or not: an important Task reads as Normal and one that was not as Low, so High starts empty.
+- An unknown level never reaches the rules, because the wire contract refuses it.
+
+### The Picker
+
+- Ranked is ordered by Overdue first; then urgent; then Importance, High to Low; then earliest Latest start, with none last; then creation time; then id.
+- This replaces 0.1.0's order, which put the Quadrant (Do, Plan, Delegate, Drop) after Overdue, so an important Task that was not urgent ranked above an urgent one that was not important. Now a Normal Task with a Latest start tomorrow ranks above a High Task without a Due, and of two Tasks without a Due the higher level ranks first, whichever was captured first.
+- The Reason of a ranked Task holds its Importance.
+
+### Removed
+
+- The Quadrant, with its rule that a recurring Task is never labelled Drop. Dropping and Delegating a Task stay.
+
+### The reason line
+
+- The line is the fact alone: `Latest start 14:30`, `Due yesterday 17:00` or `No Due`. The ` · important` of 0.3.0 is gone, and so is 0.4.0's separate fact, which would now be the same text.
+
 ## 0.8.0 (2026-10-27)
 
 Triage may carry the Title, Notes, Available from and Due set while triaging, validated and applied as an edit is.

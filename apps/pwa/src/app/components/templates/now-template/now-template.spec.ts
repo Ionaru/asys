@@ -26,10 +26,9 @@ const must = <T>(value: T | null | undefined): T => {
 const card = (overrides: Partial<NowCard> = {}): NowCard => ({
   id: 'c1',
   title: 'Write report',
-  reason: 'Important and due soon',
+  reason: 'Latest start 14:30',
   importance: Importance.High,
   overdue: false,
-  dueFact: null,
   estimate: '45 min',
   area: 'Work',
   morph: false,
@@ -166,7 +165,7 @@ describe('NowTemplate', () => {
 
     expect(top.querySelector('.asys-top-pick__title')?.textContent).toContain('Write report');
     expect(top.querySelector('.asys-top-pick__reason')?.textContent).toContain(
-      'Important and due soon',
+      'Latest start 14:30',
     );
     expect(top.textContent).toContain('45 min');
     expect(top.textContent).toContain('Work');

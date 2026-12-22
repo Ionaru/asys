@@ -1419,7 +1419,7 @@ describe('TaskEditor', () => {
 
       expect(text(levelLabel())).toBe('Importance: Normal');
       expect(levelLabel()?.classList.contains('asys-importance--strong')).toBe(true);
-      expect(reasonText()).toBe('No Due · important');
+      expect(reasonText()).toBe('No Due');
       expect(badges()).toEqual([]);
     });
 
@@ -1620,7 +1620,7 @@ describe('TaskEditor', () => {
 
       expect(sends).toHaveLength(1);
       expect(text(levelLabel())).toBe('Importance: High');
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
     });
 
     it('follows a new Estimate before the save lands', async () => {
@@ -1628,11 +1628,11 @@ describe('TaskEditor', () => {
         state: domainState([{ ...CALL, due: NEAR_DUE }]),
       });
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
 
       await press(cell('45 min'));
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:15 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:15');
     });
 
     it('never follows an uncommitted Title', async () => {
@@ -1642,7 +1642,7 @@ describe('TaskEditor', () => {
 
       await typeTitle('');
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
       expect(send).not.toHaveBeenCalled();
     });
 
@@ -1660,7 +1660,7 @@ describe('TaskEditor', () => {
       await typeInto(other, 'abc');
       await changeOn(other);
 
-      expect(reasonText()).toBe('Latest start tomorrow 11:30 · important');
+      expect(reasonText()).toBe('Latest start tomorrow 11:30');
       expect(send).not.toHaveBeenCalled();
     });
   });

@@ -8,7 +8,7 @@ import {
   isInInbox,
   isOverdue,
   deadlineIndex,
-  Quadrant,
+  Importance,
   TaskStatus,
   type BlockerLink,
   type Task,
@@ -57,11 +57,10 @@ export interface PickResult {
   readonly otherAreas: readonly OtherArea[];
 }
 
-const QUADRANT_ORDER: Readonly<Record<Quadrant, number>> = {
-  [Quadrant.Do]: 0,
-  [Quadrant.Plan]: 1,
-  [Quadrant.Delegate]: 2,
-  [Quadrant.Drop]: 3,
+const IMPORTANCE_ORDER: Readonly<Record<Importance, number>> = {
+  [Importance.High]: 0,
+  [Importance.Normal]: 1,
+  [Importance.Low]: 2,
 };
 
 const compareCreated = (a: Task, b: Task): number => {
@@ -70,8 +69,10 @@ const compareCreated = (a: Task, b: Task): number => {
 
 const compareRanked = (a: RankedTask, b: RankedTask): number => {
   if (a.reason.overdue !== b.reason.overdue) return a.reason.overdue ? -1 : 1;
-  const byQuadrant = QUADRANT_ORDER[a.reason.quadrant] - QUADRANT_ORDER[b.reason.quadrant];
-  if (byQuadrant !== 0) return byQuadrant;
+  if (a.reason.urgent !== b.reason.urgent) return a.reason.urgent ? -1 : 1;
+  const byImportance =
+    IMPORTANCE_ORDER[a.reason.importance] - IMPORTANCE_ORDER[b.reason.importance];
+  if (byImportance !== 0) return byImportance;
   const x = a.reason.latestStart;
   const y = b.reason.latestStart;
   if (x !== y) {

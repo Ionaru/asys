@@ -18,9 +18,8 @@
     </a>
   </h2>
   <p class="asys-top-pick__reason">
-    @if (reasonParts(); as parts) {
-      <span class="asys-danger-text">{{ parts.fact }}</span
-      ><ng-container>{{ parts.rest }}</ng-container>
+    @if (overdue()) {
+      <span class="asys-danger-text">{{ reason() }}</span>
     } @else {
       <ng-container>{{ reason() }}</ng-container>
     }

@@ -501,6 +501,44 @@ test('On the Inbox, the open quick add leaves Drop and Triage clear of it and of
 });
 
 for (const width of [320, 375]) {
+  test.describe(`The Triage card at ${width} wide`, () => {
+    test.use({ viewport: { width, height: 812 } });
+
+    test('The three Importance segments sit on one row with their labels whole', async ({
+      page,
+    }) => {
+      await captureTask(page, { title: 'Segment width Task' });
+      await page.goto('/inbox');
+      const card = page.getByRole('region', { name: 'Task to triage' });
+      const segments = card.getByRole('group', { name: 'Importance' }).getByRole('button');
+      await expect(segments).toHaveText(['Low', 'Normal', 'High']);
+
+      const measured = await segments.evaluateAll((buttons) =>
+        buttons.map((button) => ({
+          label: button.textContent?.trim(),
+          top: button.getBoundingClientRect().top,
+          scroll: button.scrollWidth,
+          client: button.clientWidth,
+        })),
+      );
+      const detail = JSON.stringify(measured);
+      for (const segment of measured) {
+        expect(segment.top, detail).toBeCloseTo(measured[0].top, 0);
+        expect(segment.scroll, detail).toBeLessThanOrEqual(segment.client);
+      }
+
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        bodyScroll: document.body.scrollWidth,
+      }));
+      expect(widths.scroll, 'documentElement scrollWidth').toBeLessThanOrEqual(widths.client);
+      expect(widths.bodyScroll, 'body scrollWidth').toBeLessThanOrEqual(widths.client);
+    });
+  });
+}
+
+for (const width of [320, 375]) {
   test.describe(`The Current Area control at ${width} wide`, () => {
     test.use({ viewport: { width, height: 812 } });
 

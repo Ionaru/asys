@@ -548,7 +548,9 @@ describe('Inbox', () => {
       const line = must(root().querySelector('p.asys-triage__reason'));
 
       expect(hint()).toBeNull();
-      expect(text(line)).toContain(explanation.reasonText);
+      expect(explanation.reasonText).toBe('No Due');
+      expect(text(line)).toContain('No Due');
+      expect(text(line)).not.toContain('important');
       expect(text(line.querySelector('asys-importance-label'))).toBe('Importance: Normal');
       expect(text(triageButton())).toBe('Triage');
     });
@@ -616,7 +618,10 @@ describe('Inbox', () => {
 
       const line = must(root().querySelector('p.asys-triage__reason'));
 
-      expect(text(line)).toContain(explanation.reasonText);
+      // Due tomorrow without a time, so the end of that day, less the 25 minute Estimate.
+      expect(explanation.reasonText).toBe('Latest start tomorrow 23:35');
+      expect(text(line)).toContain('Latest start tomorrow 23:35');
+      expect(text(line)).not.toContain('important');
       expect(text(line.querySelector('asys-importance-label'))).toBe('Importance: Normal');
     });
   });

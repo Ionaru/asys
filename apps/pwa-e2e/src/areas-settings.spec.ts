@@ -81,34 +81,40 @@ test('An unchanged Personal Area keeps Save disabled and sends no command', asyn
   expect(commands).toEqual([]);
 });
 
-test('The Urgency window moves an important Task between Plan and Do', async ({ page }) => {
+test('The Urgency window moves a Low Task above a High one without a Due', async ({ page }) => {
   skipNearMidnight(test);
   await seedTask(page, {
+    title: 'Someday task',
+    importance: Importance.High,
+    estimateMinutes: 25,
+  });
+  await seedTask(page, {
     title: 'Window task',
-    importance: Importance.Normal,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(localToday().date, 3), time: '12:00' },
   });
   await page.reload();
-  // The quadrant word follows a visually hidden "Quadrant: " for screen readers.
-  const chip = page.locator('article.asys-top-pick .asys-quadrant');
+  const topTitle = page.locator('article.asys-top-pick .asys-top-pick__title');
+  // Scoped to the TopPick, because the row below it shows an Importance label too.
+  const label = page.locator('article.asys-top-pick .asys-importance');
   const status = (text: string) => page.getByText(text, { exact: true });
-  await expect(page.locator('article.asys-top-pick .asys-top-pick__title')).toHaveText(
-    'Window task',
-  );
-  await expect(chip).toHaveText('Quadrant: Plan');
+  await expect(topTitle).toHaveText('Someday task');
+  await expect(label).toHaveText('Importance: High');
 
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('Urgency window').selectOption('7');
   await expect(status('Urgency window saved.')).toBeVisible();
   await nav(page).getByRole('link', { name: 'Now' }).click();
-  await expect(chip).toHaveText('Quadrant: Do');
+  await expect(topTitle).toHaveText('Window task');
+  await expect(label).toHaveText('Importance: Low');
 
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('Urgency window').selectOption('1');
   await expect(status('Urgency window saved.')).toBeVisible();
   await nav(page).getByRole('link', { name: 'Now' }).click();
-  await expect(chip).toHaveText('Quadrant: Plan');
+  await expect(topTitle).toHaveText('Someday task');
+  await expect(label).toHaveText('Importance: High');
 });
 
 test('A chosen time zone is not switched back to the device zone on focus', async ({ page }) => {

@@ -63,9 +63,9 @@ test.describe('phone', () => {
     await blurActive(page);
     await shoot(page, '04-card-early', 'Triage tapped too early', { group: 'The card' });
 
-    await card(page).getByRole('button', { name: 'Important', exact: true }).tap();
+    await card(page).getByRole('button', { name: 'High', exact: true }).tap();
     await card(page).getByRole('button', { name: '25 min', exact: true }).tap();
-    await expect(triage).toHaveText(/Triage as Plan/);
+    await expect(card(page).locator('.asys-triage__reason')).toBeVisible();
     await blurActive(page);
     await shootEnds(page, '02-card-ready', 'Ready to triage', { group: 'The card' });
 
@@ -84,7 +84,7 @@ test.describe('phone', () => {
     await closeSheet(page, 'Blocked by');
 
     await triage.tap();
-    await expect(page.getByText('Triaged as Plan', { exact: true })).toBeVisible();
+    await expect(page.getByText('Triaged as High', { exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Order new bike lights');
     await blurActive(page);
     await shoot(page, '05-undo-triaged', 'After Triage, with Undo', { group: 'After a decision' });

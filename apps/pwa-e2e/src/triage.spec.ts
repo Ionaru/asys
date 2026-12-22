@@ -135,7 +135,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
   const triage = triageButton(page);
   await expect(triage).toHaveText('Triage');
   const group = (name: string): Locator => card(page).getByRole('group', { name });
-  await group('Importance').getByRole('button', { name: 'Important', exact: true }).click();
+  await group('Importance').getByRole('button', { name: 'High', exact: true }).click();
   await group('Estimate').getByRole('button', { name: '25 min', exact: true }).click();
 
   await card(page)
@@ -152,16 +152,15 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
   await sheet(page, 'Time').getByRole('button', { name: '17:00', exact: true }).click();
   await expect(card(page).getByRole('button', { name: 'Due at 17:00, change time' })).toBeVisible();
 
-  // The reason line replaces the hint, and the action bar names the Quadrant.
+  // The reason line replaces the hint, and the button keeps its label.
   const reason = card(page).locator('.asys-triage__reason');
   await expect(reason).toBeVisible();
   await expect(card(page).locator('.asys-triage__hint')).toHaveCount(0);
   await expect(card(page).locator('.asys-label__need--missing')).toHaveCount(0);
-  await expect(triage).toHaveText(/^\s*Triage as \w+\s*$/);
-  const quadrant = (await triage.innerText()).trim().replace(/^Triage as /, '');
+  await expect(triage).toHaveText('Triage');
 
   await triage.click();
-  await expect(undoBar(page)).toContainText(`Triaged as ${quadrant}`);
+  await expect(undoBar(page)).toContainText('Triaged as High');
   await expect(undoBar(page)).toContainText('Pay the Acme invoice');
   await expect(
     undoBar(page).getByRole('button', { name: 'Undo Triage: Pay the Acme invoice' }),
@@ -176,7 +175,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
   await expect(badge(page)).toHaveText('2');
   await expect(card(page).getByRole('button', { name: 'Due at 17:00, change time' })).toBeVisible();
   await expect(
-    group('Importance').getByRole('button', { name: 'Important', exact: true }),
+    group('Importance').getByRole('button', { name: 'High', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     group('Estimate').getByRole('button', { name: '25 min', exact: true }),
@@ -189,7 +188,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
     _tag: 'TriageTask',
     taskId: invoice,
     title: 'Pay the Acme invoice',
-    importance: Importance.Normal,
+    importance: Importance.High,
     estimateMinutes: 25,
   });
   const work = await areaId(page, 'Work');
@@ -198,7 +197,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
     .poll(() => taskByTitle(page, 'Pay the Acme invoice'))
     .toMatchObject({
       title: 'Pay the Acme invoice',
-      importance: Importance.Normal,
+      importance: Importance.High,
       estimateMinutes: 25,
       areaId: work,
       due: { date: dueDate, time: '17:00' },
