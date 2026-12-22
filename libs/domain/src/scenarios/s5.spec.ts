@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, expect, it } from 'vitest';
-import { isBlocked, isOverdue, pick, BlockedReasonTag, TaskStatus } from '../index';
+import { Importance, isBlocked, isOverdue, pick, BlockedReasonTag, TaskStatus } from '../index';
 import { AMS, AMS_SETTINGS, aLink, aTask } from '../test/builders';
 
 describe('S5 Month-end hours registration', () => {
@@ -24,7 +24,7 @@ describe('S5 Month-end hours registration', () => {
     const ok = aTask({
       id: 'OK to billing team',
       due: { date: '2026-10-30', time: '17:30' },
-      important: false,
+      importance: Importance.Low,
       estimateMinutes: 10,
     });
     const copy = aTask({ id: 'Register your hours', status: TaskStatus.Delegated });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import {
+  Importance,
   Palette,
   Privacy,
   TaskKind,
@@ -46,7 +47,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -112,7 +113,7 @@ layer(appDatabase())('mappers against the database', (it) => {
         due: { date: '2026-12-15', time: '10:00' },
         availableFrom: { date: '2026-12-14' },
         estimateMinutes: 30,
-        important: true,
+        importance: Importance.Normal,
         voice: Voice.OutLoud,
         privacy: Privacy.Private,
         status: TaskStatus.Done,
@@ -155,7 +156,7 @@ layer(appDatabase())('mappers against the database', (it) => {
     Effect.gen(function* () {
       const owner = randomUUID();
       const input = task({
-        important: false,
+        importance: Importance.Low,
         status: TaskStatus.Done,
         createdAt: 1_760_000_000_123,
         closedAt: 1_760_000_000_456,

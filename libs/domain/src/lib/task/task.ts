@@ -27,6 +27,13 @@ export enum Privacy {
   Hidden = 'hidden',
 }
 
+/** How much a Task matters next to the others, from high to low. Set at Triage, so null means not triaged. */
+export enum Importance {
+  High = 'high',
+  Normal = 'normal',
+  Low = 'low',
+}
+
 export interface Task {
   readonly id: string;
   readonly kind: TaskKind;
@@ -38,7 +45,7 @@ export interface Task {
   readonly availableFrom: DateSpec | null;
   readonly due: DateSpec | null;
   readonly estimateMinutes: number | null;
-  readonly important: boolean | null;
+  readonly importance: Importance | null;
   readonly voice: Voice | null;
   readonly privacy: Privacy | null;
   readonly dueMoveCount: number;

@@ -2,6 +2,7 @@
 import { TestBed } from '@angular/core/testing';
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   RejectedReason,
   TaskKind,
@@ -52,7 +53,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -75,7 +76,7 @@ const completeCommand = (taskId: string): Command => ({
 const triageCommand = (taskId: string): TriageTask => ({
   _tag: CommandTag.TriageTask,
   taskId,
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 15,
   expect: { status: TaskStatus.Open },
 });
@@ -1828,7 +1829,7 @@ describe('UndoWindow', () => {
   describe('a second Triage of the same Task', () => {
     it('replaces a different one that is held: the first is released and never sent, and the second gets a fresh window', async () => {
       const first = triageCommand('a');
-      const second: TriageTask = { ...triageCommand('a'), important: false };
+      const second: TriageTask = { ...triageCommand('a'), importance: Importance.Low };
 
       undoWindow.triage(A, first, 'Plan');
       await advance(3_000);

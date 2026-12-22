@@ -6,6 +6,7 @@ import { form, FormField, validate, type ValidationError } from '@angular/forms/
 import { LabelNeed } from '../../atoms/label/label';
 import { IMPORTANCE_OPTIONS } from '../../support/importance-options';
 import { SegmentedControl, SegmentedControlLayout, type SegmentOption } from './segmented-control';
+import { Importance } from '@asys/domain';
 
 const ABC: readonly SegmentOption<string>[] = [
   { value: 'a', label: 'A' },
@@ -68,7 +69,7 @@ class Pair {
   imports: [SegmentedControl, FormField],
   template: `
     <asys-segmented-control
-      [formField]="f.important"
+      [formField]="f.importance"
       legend="Importance"
       [options]="importanceOptions"
     />
@@ -77,11 +78,11 @@ class Pair {
 class FormHost {
   readonly importanceOptions = IMPORTANCE_OPTIONS;
 
-  readonly model = signal<{ important: boolean | null }>({ important: null });
+  readonly model = signal<{ importance: Importance | null }>({ importance: null });
 
   readonly f = form(this.model, (p) => {
-    validate(p.important, ({ value }) =>
-      value() === null ? { kind: 'important', message: 'Choose one' } : undefined,
+    validate(p.importance, ({ value }) =>
+      value() === null ? { kind: 'importance', message: 'Choose one' } : undefined,
     );
   });
 }
@@ -389,13 +390,13 @@ describe('SegmentedControl', () => {
       options()[1].click();
       await fixture.whenStable();
 
-      expect(host.model().important).toBe(false);
+      expect(host.model().importance).toBe(Importance.Low);
     });
 
     it('shows a value set on the model', async () => {
       const { fixture, host, options } = await setupForm();
 
-      host.model.set({ important: true });
+      host.model.set({ importance: Importance.Normal });
       await fixture.whenStable();
 
       expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
@@ -427,7 +428,7 @@ describe('SegmentedControl', () => {
       const { fixture, host, options } = await setupForm();
 
       document.body.appendChild(fixture.nativeElement);
-      host.f.important().focusBoundControl();
+      host.f.importance().focusBoundControl();
 
       expect(document.activeElement).toBe(options()[0]);
     });

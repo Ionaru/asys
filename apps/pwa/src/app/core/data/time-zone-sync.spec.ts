@@ -7,7 +7,7 @@ import {
 } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { CommandTag, type Instant } from '@asys/domain';
+import { CommandTag, Importance, type Instant } from '@asys/domain';
 
 import { CommandOutcomeTag } from '../api/data-api';
 import { Clock } from '../platform/clock';
@@ -54,7 +54,7 @@ const putTask = (seq: number, id: string): object => ({
     availableFrom: null,
     due: null,
     estimateMinutes: 30,
-    important: true,
+    importance: Importance.Normal,
     voice: null,
     privacy: null,
     dueMoveCount: 0,

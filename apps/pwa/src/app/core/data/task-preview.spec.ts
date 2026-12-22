@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { TaskKind, TaskStatus, type Task } from '@asys/domain';
+import { Importance, TaskKind, TaskStatus, type Task } from '@asys/domain';
 
 import { previewTask } from './task-preview';
 import type { TaskDraft } from './task-patch';
@@ -15,7 +15,7 @@ const TASK: Task = {
   availableFrom: null,
   due: { date: '2026-10-05' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 2,
@@ -28,7 +28,7 @@ const DRAFT: TaskDraft = {
   title: 'Typed title',
   notes: 'Typed notes',
   areaId: 'a2',
-  important: false,
+  importance: Importance.Low,
   estimateMinutes: 15,
   availableFrom: { date: '2026-10-04', time: '09:00' },
   due: { date: '2026-10-20' },
@@ -38,7 +38,7 @@ describe('previewTask', () => {
   it('takes Importance, Estimate, Area and dates from the draft', () => {
     const preview = previewTask(TASK, DRAFT);
 
-    expect(preview.important).toBe(false);
+    expect(preview.importance).toBe(Importance.Low);
     expect(preview.estimateMinutes).toBe(15);
     expect(preview.areaId).toBe('a2');
     expect(preview.availableFrom).toEqual({ date: '2026-10-04', time: '09:00' });
@@ -49,7 +49,7 @@ describe('previewTask', () => {
     expect(previewTask(TASK, DRAFT)).toEqual({
       ...TASK,
       areaId: 'a2',
-      important: false,
+      importance: Importance.Low,
       estimateMinutes: 15,
       availableFrom: { date: '2026-10-04', time: '09:00' },
       due: { date: '2026-10-20' },
@@ -63,12 +63,12 @@ describe('previewTask', () => {
   it('takes null Importance, Estimate and dates from the draft', () => {
     const preview = previewTask(TASK, {
       ...DRAFT,
-      important: null,
+      importance: null,
       estimateMinutes: null,
       due: null,
     });
 
-    expect(preview.important).toBeNull();
+    expect(preview.importance).toBeNull();
     expect(preview.estimateMinutes).toBeNull();
     expect(preview.due).toBeNull();
   });

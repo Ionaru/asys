@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { areaId, captureTask, seedTask } from './support/seed.ts';
+import { areaId, captureTask, Importance, seedTask } from './support/seed.ts';
 import { addDays, localToday } from './support/time.ts';
 
 test.use({ viewport: { width: 375, height: 812 } });
@@ -23,7 +23,7 @@ const seedPhoneTasks = async (page: Page): Promise<string> => {
         : index === 12
           ? TRIAGED_URL_TITLE
           : `Phone width Task ${index}`;
-    const id = await seedTask(page, { title, important: false, estimateMinutes: 25 });
+    const id = await seedTask(page, { title, importance: Importance.Low, estimateMinutes: 25 });
     if (index === 12) urlTaskId = id;
   }
   await page.reload();
@@ -117,7 +117,11 @@ test('No sideways scroll on Settings, Areas and the account at phone width', asy
 });
 
 test('The bottom nav centres its destinations when Capture is not shown', async ({ page }) => {
-  await seedTask(page, { title: 'Centred nav Task', important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Centred nav Task',
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
   await page.reload();
   const nav = page.getByRole('navigation', { name: 'Primary' });
   const capture = page.getByRole('button', { name: 'Capture' });
@@ -156,7 +160,7 @@ test('The Task editor has no nav, its footer clears the card and nothing scrolls
 }) => {
   const taskId = await seedTask(page, {
     title: 'Editor phone Task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     captureText: 'Some notes captured with the Task',
   });
@@ -315,13 +319,17 @@ test('The Task editor sheets give an empty status no room and line up the Blocke
 }) => {
   const taskId = await seedTask(page, {
     title: 'Sheet layout Task',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 30,
     due: { date: addDays(localToday().date, 2), time: '12:00' },
   });
-  await seedTask(page, { title: 'Sheet layout blocker', important: false, estimateMinutes: 5 });
+  await seedTask(page, {
+    title: 'Sheet layout blocker',
+    importance: Importance.Low,
+    estimateMinutes: 5,
+  });
   const longTitle = 'A Task with a title long enough to wrap onto a second line of the sheet';
-  await seedTask(page, { title: longTitle, important: false, estimateMinutes: 5 });
+  await seedTask(page, { title: longTitle, importance: Importance.Low, estimateMinutes: 5 });
   await page.goto(`/tasks/${taskId}`);
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Sheet layout Task');
 
@@ -499,7 +507,11 @@ for (const width of [320, 375]) {
     test('The control and the More link fit beside the heading without sideways scroll', async ({
       page,
     }) => {
-      await seedTask(page, { title: 'Header width Task', important: false, estimateMinutes: 25 });
+      await seedTask(page, {
+        title: 'Header width Task',
+        importance: Importance.Low,
+        estimateMinutes: 25,
+      });
       await page.goto('/now');
       const control = page.getByRole('combobox', { name: 'Current Area' });
       const more = page.getByRole('link', { name: 'More: Settings' });

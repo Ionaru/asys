@@ -8,6 +8,7 @@ import type { Settings } from '../settings';
 import {
   blockedReasons,
   deadlineIndex,
+  Importance,
   isAvailable,
   isInInbox,
   isOverdue,
@@ -71,7 +72,7 @@ describe('pick converts only for a Task that needs it', () => {
     aTask({ id: 'gone', areaId: 'gone', createdAt: 2 }),
     blocker,
     aTask({ id: 'blocked', createdAt: 4 }),
-    aTask({ id: 'inbox', important: null }),
+    aTask({ id: 'inbox', importance: null }),
     aTask({
       id: 'done',
       status: TaskStatus.Done,
@@ -204,8 +205,9 @@ const pickPerTask = (
       const urgent = isUrgentAt(start, now, settings);
       const reason: Reason = {
         overdue: isOverdue(task, now, tz),
-        quadrant: quadrant(task.important === true, urgent),
+        quadrant: quadrant((task.importance ?? Importance.Low) !== Importance.Low, urgent),
         urgent,
+        importance: task.importance ?? Importance.Low,
         latestStart: start,
       };
       ranked.push({ task, reason, reasonText: reasonText(task, reason, now, tz) });
@@ -329,7 +331,7 @@ const scenarioArbitrary: fc.Arbitrary<Scenario> = fc
           availableFrom: fc.option(spec, { nil: null, freq: 4 }),
           areaId: fc.constantFrom(null, null, 'work', 'personal', 'gone'),
           estimateMinutes: fc.constantFrom(0, 15, 30, null),
-          important: fc.constantFrom(true, false, null),
+          importance: fc.constantFrom(Importance.High, Importance.Normal, Importance.Low, null),
           createdAt: fc.integer({ min: 0, max: 3 }),
         })
         .map((fields) => aTask({ id: `t${index}`, ...fields }));

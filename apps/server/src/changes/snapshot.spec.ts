@@ -32,7 +32,7 @@ const task = (status: TaskStatus = TaskStatus.Open): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,

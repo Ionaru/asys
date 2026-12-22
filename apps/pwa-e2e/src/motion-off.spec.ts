@@ -2,7 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { seedTask } from './support/seed.ts';
+import { Importance, seedTask } from './support/seed.ts';
 
 interface Peak {
   animations: number;
@@ -121,7 +121,11 @@ const expectNoMotion = async (page: Page): Promise<void> => {
 };
 
 const seedOne = async (page: Page): Promise<void> => {
-  await seedTask(page, { title: 'Renew the permit', important: true, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Renew the permit',
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+  });
   await page.reload();
   await expect(page.locator('.asys-top-pick__title')).toHaveText('Renew the permit');
 };

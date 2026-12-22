@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 import { expect, test } from './support/fixtures.ts';
-import { seedTask } from './support/seed.ts';
+import { Importance, seedTask } from './support/seed.ts';
 
 test('A Done Task closed in another tab leaves a Review item in the Inbox', async ({
   page,
   context,
 }) => {
-  await seedTask(page, { title: 'Pay the invoice', important: true, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Pay the invoice',
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+  });
   // page2 shares page's browser context, and so its clock. The clock is installed before the first reload.
   await page.clock.install();
   await page.reload();

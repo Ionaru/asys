@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { areaId, captureTask, snapshot } from './support/seed.ts';
+import { areaId, captureTask, Importance, snapshot } from './support/seed.ts';
 import { addDays, dayLabel, nextDate, zonedDate } from './support/time.ts';
 
 const RAW_TEXT = 'Invoice 42 is due on Friday\nSee the mail from accounting';
@@ -189,7 +189,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
     _tag: 'TriageTask',
     taskId: invoice,
     title: 'Pay the Acme invoice',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 25,
   });
   const work = await areaId(page, 'Work');
@@ -198,7 +198,7 @@ test('Triage carries the card edits, names the edited Title in the Undo bar and 
     .poll(() => taskByTitle(page, 'Pay the Acme invoice'))
     .toMatchObject({
       title: 'Pay the Acme invoice',
-      important: true,
+      importance: Importance.Normal,
       estimateMinutes: 25,
       areaId: work,
       due: { date: dueDate, time: '17:00' },

@@ -14,6 +14,7 @@ import { type FieldTree, FormField } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import {
   type DateSpec,
+  type Importance,
   type LocalDate,
   type TaskExplanation,
   TaskExplanationTag,
@@ -142,7 +143,7 @@ export class TaskEditorTemplate {
   readonly capturedText = input.required<string | null>();
 
   /** The Importance field. */
-  readonly importantField = input.required<FieldTree<boolean | null>>();
+  readonly importanceField = input.required<FieldTree<Importance | null>>();
 
   /** The Estimate field. */
   readonly estimateField = input.required<FieldTree<number | null>>();

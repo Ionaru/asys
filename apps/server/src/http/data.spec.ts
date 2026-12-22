@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import { API_VERSION } from '@asys/contract';
-import { RULES_VERSION } from '@asys/domain';
+import { Importance, RULES_VERSION } from '@asys/domain';
 import { assert, layer } from '@effect/vitest';
 import { Effect } from 'effect';
 import { appDatabase } from '../db/database';
@@ -119,7 +119,7 @@ layer(appDatabase(), { excludeTestServices: true })('data endpoints', (it) => {
             _tag: 'TriageTask',
             idempotencyKey: randomUUID(),
             taskId,
-            important: true,
+            importance: Importance.Normal,
             estimateMinutes: 2.5,
           },
         });

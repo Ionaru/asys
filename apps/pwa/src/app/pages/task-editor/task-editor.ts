@@ -88,7 +88,7 @@ interface EditorView {
       [needsTitle]="saver.needsTitle()"
       [notesShown]="notesShown()"
       [capturedText]="capturedText()"
-      [importantField]="editForm.important"
+      [importanceField]="editForm.importance"
       [estimateField]="editForm.estimateMinutes"
       [areaField]="editForm.areaId"
       [availableFromField]="editForm.availableFrom"
@@ -249,7 +249,7 @@ export class TaskEditor {
     validate(path.estimateMinutes, () =>
       this.saver.needsEstimate() ? { kind: 'required', message: 'Needs an Estimate' } : undefined,
     );
-    validate(path.important, () =>
+    validate(path.importance, () =>
       this.saver.needsImportance()
         ? { kind: 'required', message: 'Needs an Importance' }
         : undefined,

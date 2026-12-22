@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Quadrant } from '@asys/domain';
+import { Importance, Quadrant } from '@asys/domain';
 
 import { type AreaChoice, TriageCard, type TriageDraft, type TriageReason } from './triage-card';
 
@@ -13,7 +13,7 @@ const AREAS: readonly AreaChoice[] = [
 const EMPTY: TriageDraft = {
   title: 'Call Marit',
   notes: '',
-  important: null,
+  importance: null,
   estimateMinutes: null,
   areaId: '',
   availableFrom: null,
@@ -203,11 +203,15 @@ describe('TriageCard', () => {
     });
 
     it('writes an edit into the draft and keeps the rest', async () => {
-      const { host, title, type } = await setup({ ...EMPTY, important: true });
+      const { host, title, type } = await setup({ ...EMPTY, importance: Importance.Normal });
 
       await type(title(), 'Call Marit back');
 
-      expect(host.draft()).toEqual({ ...EMPTY, important: true, title: 'Call Marit back' });
+      expect(host.draft()).toEqual({
+        ...EMPTY,
+        importance: Importance.Normal,
+        title: 'Call Marit back',
+      });
     });
 
     it('shows no error while the title has text', async () => {
@@ -305,11 +309,11 @@ describe('TriageCard', () => {
 
       await press(segment('Important'));
 
-      expect(host.draft()).toEqual({ ...EMPTY, important: true });
+      expect(host.draft()).toEqual({ ...EMPTY, importance: Importance.Normal });
 
       await press(segment('Not important'));
 
-      expect(host.draft().important).toBe(false);
+      expect(host.draft().importance).toBe(Importance.Low);
     });
 
     it('shows Importance and Estimate legends, and the Estimate as a ruler', async () => {
@@ -411,7 +415,10 @@ describe('TriageCard', () => {
     });
 
     it('drops the marker of the field that is chosen', async () => {
-      const { importanceNeed, estimateNeed } = await setup({ ...EMPTY, important: false });
+      const { importanceNeed, estimateNeed } = await setup({
+        ...EMPTY,
+        importance: Importance.Low,
+      });
 
       expect(importanceNeed()).toBeNull();
       expect(estimateNeed()).not.toBeNull();
@@ -433,7 +440,7 @@ describe('TriageCard', () => {
     it('shows no markers when both are chosen', async () => {
       const { importanceNeed, estimateNeed } = await setup({
         ...EMPTY,
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 25,
       });
 
@@ -452,7 +459,7 @@ describe('TriageCard', () => {
     });
 
     it('asks for the Estimate alone, and for the Importance alone', async () => {
-      const first = await setup({ ...EMPTY, important: true });
+      const first = await setup({ ...EMPTY, importance: Importance.Normal });
 
       expect(squash(first.hint()?.textContent)).toBe('Pick an Estimate to triage.');
 
@@ -492,7 +499,7 @@ describe('TriageCard', () => {
     it('replaces the hint with the strong quadrant label and the reason', async () => {
       const { host, q, hint, settle } = await setup({
         ...EMPTY,
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 25,
       });
 

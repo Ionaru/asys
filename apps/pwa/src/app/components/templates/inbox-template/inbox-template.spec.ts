@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Quadrant } from '@asys/domain';
+import { Importance, Quadrant } from '@asys/domain';
 
 import type { TriageDraft, TriageReason } from '../../organisms/triage-card/triage-card';
 import { type InboxCard, type InboxReview, InboxTemplate } from './inbox-template';
@@ -21,7 +21,7 @@ const CARD: InboxCard = { id: 'c1', capturedText: null, awaitingSync: false };
 const DRAFT: TriageDraft = {
   title: 'Buy milk',
   notes: '',
-  important: null,
+  importance: null,
   estimateMinutes: 15,
   areaId: '',
   availableFrom: null,
@@ -275,8 +275,14 @@ describe('InboxTemplate', () => {
 
       await click(button(must(cardElement()), 'Important'));
 
-      expect(fixture.componentInstance.draft()).toEqual({ ...DRAFT, important: true });
-      expect(draftChange).toHaveBeenCalledExactlyOnceWith({ ...DRAFT, important: true });
+      expect(fixture.componentInstance.draft()).toEqual({
+        ...DRAFT,
+        importance: Importance.Normal,
+      });
+      expect(draftChange).toHaveBeenCalledExactlyOnceWith({
+        ...DRAFT,
+        importance: Importance.Normal,
+      });
     });
 
     it('B7 puts the sync note right after the card when it awaits sync, and none for a null card', async () => {

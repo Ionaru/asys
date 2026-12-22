@@ -50,7 +50,7 @@ const EMPTY_DRAFT: TaskDraft = {
   title: '',
   notes: '',
   areaId: '',
-  important: null,
+  importance: null,
   estimateMinutes: null,
   availableFrom: null,
   due: null,
@@ -181,7 +181,7 @@ export class TaskDraftSaver {
   readonly needsImportance: Signal<boolean> = computed(() => {
     const baseline = this.#baseline();
 
-    return baseline !== null && baseline.important !== null && this.model().important === null;
+    return baseline !== null && baseline.importance !== null && this.model().importance === null;
   });
 
   /** Nothing is sent: no baseline, no stored Task, halted, Stopped, or the store has yet to sync. */

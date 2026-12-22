@@ -9,6 +9,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   CommandTag,
+  Importance,
   seedAreas,
   type AreaPick,
   type Command,
@@ -37,7 +38,7 @@ const aTask = (id: string, overrides: object = {}): object => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -2125,9 +2126,9 @@ describe('DataStore', () => {
     it('counts Inbox tasks and unresolved review items', async () => {
       await begin(12, {
         tasks: [
-          aTask('inbox', { important: null }),
+          aTask('inbox', { importance: null }),
           aTask('triaged'),
-          aTask('done', { important: null, status: 'done', closedAt: 200 }),
+          aTask('done', { importance: null, status: 'done', closedAt: 200 }),
         ],
         reviewItems: [aReviewItem('open'), aReviewItem('resolved', 300)],
       });
@@ -2277,13 +2278,13 @@ describe('DataStore', () => {
     const triageA = {
       _tag: CommandTag.TriageTask,
       taskId: 'A',
-      important: true,
+      importance: Importance.Normal,
       estimateMinutes: 15,
     } as const;
 
     const logA: Command = { _tag: CommandTag.LogProgress, taskId: 'A', remainingMinutes: 10 };
 
-    const inboxA = { tasks: [aTask('A', { important: null }), aTask('B')] };
+    const inboxA = { tasks: [aTask('A', { importance: null }), aTask('B')] };
 
     /** A sender for held Triages that the test lets go of by hand. */
     const gatedSender = () => {
@@ -2426,7 +2427,7 @@ describe('DataStore', () => {
 
     it('drops an Inbox Task from the Inbox count while held', async () => {
       await begin(12, {
-        tasks: [aTask('A', { important: null }), aTask('B', { important: null })],
+        tasks: [aTask('A', { importance: null }), aTask('B', { importance: null })],
       });
       expect(store.inboxCount()).toBe(2);
 
@@ -2439,17 +2440,22 @@ describe('DataStore', () => {
 
     it('drops the Inbox count at once for a held Triage, and again restores it on release', async () => {
       await begin(12, {
-        tasks: [aTask('A', { important: null }), aTask('B', { important: null })],
+        tasks: [aTask('A', { importance: null }), aTask('B', { importance: null })],
       });
 
       store.hold(
-        { _tag: CommandTag.TriageTask, taskId: 'A', important: true, estimateMinutes: 15 },
+        {
+          _tag: CommandTag.TriageTask,
+          taskId: 'A',
+          importance: Importance.Normal,
+          estimateMinutes: 15,
+        },
         'triage-a',
       );
 
       expect(store.inboxCount()).toBe(1);
       expect(store.state()?.tasks.find((t) => t.id === 'A')).toMatchObject({
-        important: true,
+        importance: Importance.Normal,
         estimateMinutes: 15,
       });
       store.release('triage-a');
@@ -2458,7 +2464,7 @@ describe('DataStore', () => {
 
     it('drops the Inbox count and hides the Task for a held Drop', async () => {
       await begin(12, {
-        tasks: [aTask('A', { important: null }), aTask('B', { important: null })],
+        tasks: [aTask('A', { importance: null }), aTask('B', { importance: null })],
       });
 
       store.hold({ _tag: CommandTag.DropTask, taskId: 'A' }, 'drop-a');
@@ -2522,12 +2528,12 @@ describe('DataStore', () => {
 
     describe('poll', () => {
       it('keeps a held Triage while a poll leaves its Task in the Inbox at the version held', async () => {
-        await begin(12, { tasks: [aTask('A', { important: null }), aTask('B')] });
+        await begin(12, { tasks: [aTask('A', { importance: null }), aTask('B')] });
         store.hold(
           {
             _tag: CommandTag.TriageTask,
             taskId: 'A',
-            important: true,
+            importance: Importance.Normal,
             estimateMinutes: 15,
             expect: { version: 1 },
           },
@@ -2542,12 +2548,12 @@ describe('DataStore', () => {
       });
 
       it('drops a held Triage once a poll brings its Task back to the Inbox at another version', async () => {
-        await begin(12, { tasks: [aTask('A', { important: null }), aTask('B')] });
+        await begin(12, { tasks: [aTask('A', { importance: null }), aTask('B')] });
         store.hold(
           {
             _tag: CommandTag.TriageTask,
             taskId: 'A',
-            important: true,
+            importance: Importance.Normal,
             estimateMinutes: 15,
             expect: { version: 1 },
           },
@@ -2558,7 +2564,7 @@ describe('DataStore', () => {
         await respond(
           http.expectOne('/v1/changes?after=12'),
           changesBody(13, [
-            putTask(13, 'A', { important: true, estimateMinutes: null, version: 3 }),
+            putTask(13, 'A', { importance: Importance.Normal, estimateMinutes: null, version: 3 }),
           ]),
         );
 

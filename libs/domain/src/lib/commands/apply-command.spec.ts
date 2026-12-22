@@ -23,6 +23,7 @@ import {
   logProgress,
   triageTask,
 } from './task-commands';
+import { Importance } from '../task';
 
 const now = Date.parse('2026-10-14T08:00:00.000Z');
 
@@ -30,7 +31,7 @@ const state: DomainState = aState({
   tasks: [
     aTask({ id: 'A' }),
     aTask({ id: 'B' }),
-    aTask({ id: 'inbox', estimateMinutes: null, important: null }),
+    aTask({ id: 'inbox', estimateMinutes: null, importance: null }),
   ],
   links: [aLink('A', 'B', 'l1')],
   areas: [anArea({ id: 'work' })],
@@ -49,7 +50,12 @@ const table: readonly (readonly [
   ],
   [
     'TriageTask',
-    { _tag: CommandTag.TriageTask, taskId: 'inbox', important: true, estimateMinutes: 15 },
+    {
+      _tag: CommandTag.TriageTask,
+      taskId: 'inbox',
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+    },
     triageTask,
   ],
   ['EditTask', { _tag: CommandTag.EditTask, taskId: 'A', patch: { title: 'Edited' } }, editTask],

@@ -11,7 +11,7 @@ import {
   shootEnds,
   test,
 } from './support/screenshots.ts';
-import { captureTask, seedTask } from './support/seed.ts';
+import { captureTask, Importance, seedTask } from './support/seed.ts';
 import { zonedDate } from './support/time.ts';
 
 // A Tuesday at 10:00, so every run shows the same dates.
@@ -32,7 +32,7 @@ const seed = async (page: Page): Promise<void> => {
   await pinClock(page, AT);
   await seedTask(page, {
     title: 'Find the boiler model number',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 5,
   });
   await captureTask(page, {

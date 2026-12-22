@@ -3,7 +3,7 @@
 import type { Area, ActiveHours, Palette } from '../area';
 import type { ReviewItem } from '../review';
 import type { Settings } from '../settings';
-import type { BlockerLink, Privacy, Task, TaskStatus } from '../task';
+import type { BlockerLink, Importance, Privacy, Task, TaskStatus } from '../task';
 import type { DateSpec } from '../time';
 
 export enum CommandTag {
@@ -102,7 +102,7 @@ export interface CaptureTask {
 export interface TriageTask {
   readonly _tag: CommandTag.TriageTask;
   readonly taskId: string;
-  readonly important: boolean;
+  readonly importance: Importance;
   readonly estimateMinutes: number;
   readonly areaId?: string | null;
   readonly title?: string;
@@ -119,7 +119,7 @@ export interface TaskPatch {
   readonly availableFrom?: DateSpec | null;
   readonly due?: DateSpec | null;
   readonly estimateMinutes?: number | null;
-  readonly important?: boolean | null;
+  readonly importance?: Importance | null;
 }
 
 export interface EditTask {

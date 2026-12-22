@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { seedTask, snapshot } from './support/seed.ts';
+import { Importance, seedTask, snapshot } from './support/seed.ts';
 import { E2E_ZONE, addDays, localToday, skipNearMidnight } from './support/time.ts';
 
 declare global {
@@ -15,23 +15,27 @@ const seedNowTasks = async (page: Parameters<typeof seedTask>[0]): Promise<void>
   const today = localToday().date;
   await seedTask(page, {
     title: 'Send the report',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: today, time: '23:59' },
   });
   await seedTask(page, {
     title: 'Water the plants',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(today, 1), time: '12:00' },
   });
   await seedTask(page, {
     title: 'Renew the permit',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     due: { date: addDays(today, -1) },
   });
-  await seedTask(page, { title: 'Plan the year', important: true, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: 'Plan the year',
+    importance: Importance.Normal,
+    estimateMinutes: 25,
+  });
   await page.reload();
 };
 

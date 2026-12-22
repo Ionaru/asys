@@ -11,6 +11,7 @@ import {
   ChangeEntity,
   ChangeOp,
   CommandTag,
+  Importance,
   NotApplicableReason,
   Palette,
   RejectedReason,
@@ -49,13 +50,13 @@ const capture = (taskId: string = randomUUID()): Req<CommandTag.CaptureTask> => 
 
 const triage = (
   taskId: string,
-  important: boolean,
+  importance: Importance,
   estimateMinutes: number,
 ): Req<CommandTag.TriageTask> => ({
   _tag: CommandTag.TriageTask,
   idempotencyKey: randomUUID(),
   taskId,
-  important,
+  importance,
   estimateMinutes,
 });
 
@@ -144,7 +145,7 @@ const newTask = (): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: null,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -283,7 +284,7 @@ layer(appDatabase())('runCommand', (it) => {
 
       const resultA = yield* runCommand(a, c);
       const resultB = yield* runCommand(b, c);
-      const triageB = yield* runCommand(b, triage(c.taskId, false, 15));
+      const triageB = yield* runCommand(b, triage(c.taskId, Importance.Low, 15));
       const y = capture();
       yield* runCommand(a, y);
       const reason = yield* failureOf(runCommand(b, addBlocker(randomUUID(), c.taskId, y.taskId)));
@@ -297,7 +298,10 @@ layer(appDatabase())('runCommand', (it) => {
       assert.deepStrictEqual(triageB, applied(2));
       assert.strictEqual(snapshotA.tasks.find((t) => t.id === c.taskId)?.estimateMinutes, null);
       assert.strictEqual(snapshotB.tasks.find((t) => t.id === c.taskId)?.estimateMinutes, 15);
-      assert.strictEqual(snapshotB.tasks.find((t) => t.id === c.taskId)?.important, false);
+      assert.strictEqual(
+        snapshotB.tasks.find((t) => t.id === c.taskId)?.importance,
+        Importance.Low,
+      );
       assert.strictEqual(reason, RejectedReason.NotFound);
     }),
   );
@@ -337,7 +341,10 @@ layer(appDatabase())('runCommand', (it) => {
       const c = capture();
       yield* runCommand(o, c);
 
-      const triaged = yield* runAndObserve(o, { ...triage(c.taskId, true, 30), areaId: workId });
+      const triaged = yield* runAndObserve(o, {
+        ...triage(c.taskId, Importance.Normal, 30),
+        areaId: workId,
+      });
       const edited = yield* runAndObserve(o, {
         _tag: CommandTag.EditTask,
         idempotencyKey: randomUUID(),
@@ -504,7 +511,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
       assert.strictEqual(field(entry, 'id'), c.taskId);
       const stored = snapshot.tasks.find((t) => t.id === c.taskId);
       assert.isDefined(stored);
-      assert.strictEqual(stored?.important, null);
+      assert.strictEqual(stored?.importance, null);
       assert.strictEqual(stored?.estimateMinutes, null);
       assert.strictEqual(stored?.createdAt, T);
       assert.deepStrictEqual(field(entry, 'after'), stored);
@@ -520,7 +527,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
 
       const { before, result, entries, snapshot } = yield* runAndObserve(
         o,
-        triage(c.taskId, true, 30),
+        triage(c.taskId, Importance.Normal, 30),
       );
       yield* removeOwner(o);
 
@@ -529,7 +536,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
       assert.strictEqual(entry.entity, ChangeEntity.Task);
       assert.strictEqual(entry.op, ChangeOp.Put);
       const stored = snapshot.tasks.find((t) => t.id === c.taskId);
-      assert.strictEqual(stored?.important, true);
+      assert.strictEqual(stored?.importance, Importance.Normal);
       assert.strictEqual(stored?.estimateMinutes, 30);
       assert.strictEqual(stored?.version, 2);
       assert.deepStrictEqual(field(entry, 'after'), stored);
@@ -544,7 +551,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
       yield* runCommand(o, c);
 
       const { before, result, entries, snapshot } = yield* runAndObserve(o, {
-        ...triage(c.taskId, true, 30),
+        ...triage(c.taskId, Importance.Normal, 30),
         title: ' Pay the rent ',
         due: { date: '2026-12-15', time: '10:00' },
       });
@@ -558,7 +565,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
       assert.strictEqual(stored?.title, 'Pay the rent');
       assert.deepStrictEqual(stored?.due, { date: '2026-12-15', time: '10:00' });
       assert.strictEqual(stored?.dueMoveCount, 0);
-      assert.strictEqual(stored?.important, true);
+      assert.strictEqual(stored?.importance, Importance.Normal);
       assert.strictEqual(stored?.estimateMinutes, 30);
       assert.strictEqual(stored?.version, 2);
       assert.deepStrictEqual(field(entry, 'after'), stored);
@@ -595,7 +602,7 @@ layer(appDatabase())('runCommand, every command once', (it) => {
       const o = yield* newOwner();
       const c = capture();
       yield* runCommand(o, c);
-      yield* runCommand(o, triage(c.taskId, true, 30));
+      yield* runCommand(o, triage(c.taskId, Importance.Normal, 30));
 
       const { before, result, entries, snapshot } = yield* runAndObserve(o, {
         _tag: CommandTag.LogProgress,

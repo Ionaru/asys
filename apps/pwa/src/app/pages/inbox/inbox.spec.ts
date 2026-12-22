@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import {
   CommandTag,
   explainTask,
+  Importance,
   type Instant,
   RejectedReason,
   TaskExplanationTag,
@@ -46,7 +47,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -96,15 +97,27 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
 const A = task({
   id: 'a',
   title: 'Alpha',
-  important: null,
+  importance: null,
   estimateMinutes: 25,
   captureText: 'alpha raw text',
   createdAt: 1,
 });
 
-const B = task({ id: 'b', title: 'Bravo', important: true, estimateMinutes: null, createdAt: 2 });
+const B = task({
+  id: 'b',
+  title: 'Bravo',
+  importance: Importance.Normal,
+  estimateMinutes: null,
+  createdAt: 2,
+});
 
-const C = task({ id: 'c', title: 'Charlie', important: null, estimateMinutes: null, createdAt: 3 });
+const C = task({
+  id: 'c',
+  title: 'Charlie',
+  importance: null,
+  estimateMinutes: null,
+  createdAt: 3,
+});
 
 // Not in the Inbox: open, with both fields set.
 const CALL = task({ id: 't1', title: 'Call Marit', createdAt: 10 });
@@ -114,7 +127,7 @@ const THREE = domainState([A, B, C, CALL]);
 const TRIAGE_A: TriageTask = {
   _tag: CommandTag.TriageTask,
   taskId: 'a',
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 25,
   expect: { status: TaskStatus.Open, version: 1 },
 };
@@ -520,7 +533,7 @@ describe('Inbox', () => {
 
       await important(true);
 
-      const preview = { ...A, important: true };
+      const preview = { ...A, importance: Importance.Normal };
       const explanation = explainTask(
         preview,
         [preview, B, C, CALL],
@@ -606,7 +619,7 @@ describe('Inbox', () => {
 
       expect(command).toEqual({
         ...TRIAGE_A,
-        important: false,
+        importance: Importance.Low,
         estimateMinutes: 5,
         title: 'Alpha, sharper',
         areaId: 'a1',
@@ -807,7 +820,7 @@ describe('Inbox', () => {
         {
           _tag: CommandTag.EditTask,
           taskId: 'a',
-          patch: { title: 'Alpha, mine', important: true },
+          patch: { title: 'Alpha, mine', importance: Importance.Normal },
           expect: { status: TaskStatus.Open },
         },
         'key-1',
@@ -841,7 +854,7 @@ describe('Inbox', () => {
         {
           _tag: CommandTag.EditTask,
           taskId: 'a',
-          patch: { important: true },
+          patch: { importance: Importance.Normal },
           expect: { status: TaskStatus.Open },
         },
         'key-1',

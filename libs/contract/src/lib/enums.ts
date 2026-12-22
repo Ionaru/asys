@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import {
+  Importance,
   NotApplicableReason,
   Palette,
   Privacy,
@@ -19,6 +20,8 @@ import { Schema } from 'effect';
 export const TaskKindSchema = Schema.Enum(TaskKind).annotate({ identifier: 'TaskKind' });
 
 export const TaskStatusSchema = Schema.Enum(TaskStatus).annotate({ identifier: 'TaskStatus' });
+
+export const ImportanceSchema = Schema.Enum(Importance).annotate({ identifier: 'Importance' });
 
 export const VoiceSchema = Schema.Enum(Voice).annotate({ identifier: 'Voice' });
 

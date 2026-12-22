@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { Area, BlockerLink, DateSpec, ReviewItem, Settings, Task } from '@asys/domain';
+import {
+  type Area,
+  type BlockerLink,
+  type DateSpec,
+  Importance,
+  type ReviewItem,
+  type Settings,
+  type Task,
+} from '@asys/domain';
 import type { areas, reviewItems, settings, taskBlockers, tasks } from './schema';
 
 const specToColumns = (spec: DateSpec | null) => ({
@@ -30,7 +38,7 @@ export const taskToRow = (ownerId: string, task: Task): typeof tasks.$inferInser
     dueDate: due.date,
     dueTime: due.time,
     estimateMinutes: task.estimateMinutes,
-    important: task.important,
+    important: task.importance === null ? null : task.importance !== Importance.Low,
     voice: task.voice,
     privacy: task.privacy,
     dueMoveCount: task.dueMoveCount,
@@ -51,7 +59,7 @@ export const rowToTask = (row: typeof tasks.$inferSelect): Task => ({
   availableFrom: columnsToSpec(row.availableFromDate, row.availableFromTime),
   due: columnsToSpec(row.dueDate, row.dueTime),
   estimateMinutes: row.estimateMinutes,
-  important: row.important,
+  importance: row.important === null ? null : row.important ? Importance.Normal : Importance.Low,
   voice: row.voice,
   privacy: row.privacy,
   dueMoveCount: row.dueMoveCount,

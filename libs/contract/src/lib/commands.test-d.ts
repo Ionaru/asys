@@ -6,6 +6,8 @@ import type { CommandRequest } from './commands';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-test('a command request is a domain Command plus an idempotency key', () => {
-  expectTypeOf<DistributiveOmit<CommandRequest, 'idempotencyKey'>>().toEqualTypeOf<Command>();
+test('a command request is a domain Command plus an idempotency key (branded, as a bare enum field defeats plain equality)', () => {
+  expectTypeOf<
+    DistributiveOmit<CommandRequest, 'idempotencyKey'>
+  >().branded.toEqualTypeOf<Command>();
 });

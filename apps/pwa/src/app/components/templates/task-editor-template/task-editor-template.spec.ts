@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { form } from '@angular/forms/signals';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { type DateSpec, type TaskExplanation, TaskExplanationTag } from '@asys/domain';
+import { type DateSpec, Importance, type TaskExplanation, TaskExplanationTag } from '@asys/domain';
 
 import { TaskBlockers } from '../../organisms/task-blockers/task-blockers';
 import { TaskEditorTemplate } from './task-editor-template';
@@ -18,7 +18,7 @@ const must = <T>(value: T | null | undefined, what = 'value'): T => {
 };
 
 interface Draft {
-  important: boolean | null;
+  importance: Importance | null;
   estimateMinutes: number | null;
   areaId: string;
   availableFrom: DateSpec | null;
@@ -26,7 +26,7 @@ interface Draft {
 }
 
 const DRAFT: Draft = {
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 30,
   areaId: '',
   availableFrom: null,
@@ -59,7 +59,7 @@ const setup = async (overrides: Record<string, unknown> = {}) => {
     needsTitle: false,
     notesShown: false,
     capturedText: null,
-    importantField: editForm.important,
+    importanceField: editForm.importance,
     estimateField: editForm.estimateMinutes,
     areaField: editForm.areaId,
     availableFromField: editForm.availableFrom,

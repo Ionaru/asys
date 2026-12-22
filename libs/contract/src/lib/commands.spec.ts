@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { Schema } from 'effect';
-import { CommandTag, Palette, Privacy, TaskStatus, WORK_ACTIVE_HOURS } from '@asys/domain';
+import {
+  CommandTag,
+  Importance,
+  Palette,
+  Privacy,
+  TaskStatus,
+  WORK_ACTIVE_HOURS,
+} from '@asys/domain';
 import { describe, expect, it } from 'vitest';
 import { CommandSchema, commandMeta, toDomainCommand, type CommandRequest } from './commands';
 
@@ -24,7 +31,7 @@ const requests: readonly CommandRequest[] = [
     _tag: CommandTag.TriageTask,
     idempotencyKey: key,
     taskId: uuid(1),
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 30,
     areaId: uuid(2),
     expect: { status: TaskStatus.Open, version: 1 },
@@ -40,7 +47,7 @@ const requests: readonly CommandRequest[] = [
       availableFrom: { date: '2026-12-14' },
       due: { date: '2026-12-15', time: '10:00' },
       estimateMinutes: null,
-      important: false,
+      importance: Importance.Low,
     },
     expect: { version: 3 },
   },

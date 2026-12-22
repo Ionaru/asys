@@ -7,6 +7,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   RejectedReason,
   TaskKind,
@@ -59,7 +60,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -98,7 +99,7 @@ const CALL = task({
   title: 'Call Marit',
   due: { date: '2026-10-05' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 10,
 });
 
@@ -692,7 +693,7 @@ describe('TaskEditor', () => {
     it('shows the Title, Notes, Importance and Estimate', async () => {
       const { titleField, notesField, addNotes, pressedImportance, pressedCell } = await setup({
         state: domainState([
-          { ...CALL, notes: 'About the lease', important: false, estimateMinutes: 45 },
+          { ...CALL, notes: 'About the lease', importance: Importance.Low, estimateMinutes: 45 },
         ]),
       });
 
@@ -811,7 +812,10 @@ describe('TaskEditor', () => {
 
       await press(importanceButton('Not important'));
 
-      expect(send).toHaveBeenCalledExactlyOnceWith(editTask('t1', { important: false }), 'key-1');
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        editTask('t1', { importance: Importance.Low }),
+        'key-1',
+      );
       expect('version' in sent(send, 0)).toBe(false);
     });
 
@@ -1206,7 +1210,7 @@ describe('TaskEditor', () => {
       await press(importanceButton('Not important'));
 
       expect(send).toHaveBeenCalledTimes(1);
-      expect(sent(send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
     });
 
     it('marks an emptied Estimate as needing one, and sends nothing', async () => {
@@ -1248,7 +1252,7 @@ describe('TaskEditor', () => {
 
       expect(text(savedLine())).toBe('');
 
-      await finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(text(savedLine())).toBe('Saved');
       expect(savedLine().querySelector('svg[data-icon="check"]')).not.toBeNull();
@@ -1270,9 +1274,9 @@ describe('TaskEditor', () => {
       await click(buttonByText(root(), 'Try again'));
 
       expect(send).toHaveBeenCalledTimes(2);
-      expect(send.mock.calls[1]).toEqual([editTask('t1', { important: false }), 'key-1']);
+      expect(send.mock.calls[1]).toEqual([editTask('t1', { importance: Importance.Low }), 'key-1']);
 
-      await finish(1, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(1, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(buttonByText(root(), 'Try again')).toBeUndefined();
       expect(statusLine().textContent?.trim()).toBe('');
@@ -1379,7 +1383,7 @@ describe('TaskEditor', () => {
   describe('the reason line', () => {
     it('says an Inbox Task stays there until Triage, with no chip', async () => {
       const { reason, reasonText, chip } = await setup({
-        state: domainState([{ ...CALL, important: null }]),
+        state: domainState([{ ...CALL, importance: null }]),
       });
 
       expect(reason()).not.toBeNull();
@@ -1401,7 +1405,7 @@ describe('TaskEditor', () => {
         state: domainState([
           {
             ...CALL,
-            important: false,
+            importance: Importance.Low,
             estimateMinutes: 10,
             due: { date: '2026-10-03', time: '17:00' },
           },
@@ -1442,7 +1446,7 @@ describe('TaskEditor', () => {
     it('badges an Overdue Inbox Task and keeps the Inbox text', async () => {
       const { reason, badges, reasonText, chip } = await setup({
         state: domainState([
-          { ...CALL, important: null, estimateMinutes: 15, due: { date: '2026-10-03' } },
+          { ...CALL, importance: null, estimateMinutes: 15, due: { date: '2026-10-03' } },
         ]),
       });
 
@@ -1455,7 +1459,7 @@ describe('TaskEditor', () => {
 
     it('badges a blocked Inbox Task and keeps the Inbox text', async () => {
       const { badges, reasonText } = await setup({
-        state: domainState([{ ...CALL, important: null, due: null }, WATER], {
+        state: domainState([{ ...CALL, importance: null, due: null }, WATER], {
           links: [link('l1', 't1', 't2')],
         }),
       });
@@ -1499,7 +1503,7 @@ describe('TaskEditor', () => {
 
     it('drops the Overdue badge of an Inbox Task once its Due is removed, before the save lands', async () => {
       const { press, rowButton, dialog, badges, sends } = await setup({
-        state: domainState([{ ...CALL, important: null, due: { date: '2026-10-03' } }]),
+        state: domainState([{ ...CALL, importance: null, due: { date: '2026-10-03' } }]),
       });
 
       expect(badges()).toEqual(['Overdue']);
@@ -1517,7 +1521,7 @@ describe('TaskEditor', () => {
 
     it('follows the draft before the save lands', async () => {
       const { press, importanceButton, chip, reasonText, sends } = await setup({
-        state: domainState([{ ...CALL, important: false, due: NEAR_DUE }]),
+        state: domainState([{ ...CALL, importance: Importance.Low, due: NEAR_DUE }]),
       });
 
       expect(chip()?.classList.contains('asys-quadrant--delegate')).toBe(true);
@@ -1888,9 +1892,9 @@ describe('TaskEditor', () => {
       await saveProgress(() => dialog('Log progress'), settle, '15');
 
       expect(send).toHaveBeenCalledTimes(1);
-      expect(sent(send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
 
-      await finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(send).toHaveBeenCalledTimes(2);
       expect(sent(send, 1)).toEqual(logProgress('t1', 15));
@@ -2038,9 +2042,9 @@ describe('TaskEditor', () => {
       await s.click(confirm);
 
       expect(s.send).toHaveBeenCalledTimes(1);
-      expect(sent(s.send, 0)).toEqual(editTask('t1', { important: false }));
+      expect(sent(s.send, 0)).toEqual(editTask('t1', { importance: Importance.Low }));
 
-      await s.finish(0, APPLIED, withTask(BASE, 't1', { important: false, version: 2 }));
+      await s.finish(0, APPLIED, withTask(BASE, 't1', { importance: Importance.Low, version: 2 }));
 
       expect(s.send).toHaveBeenCalledTimes(2);
       expect(sent(s.send, 1)).toEqual(dropTask('t1'));
@@ -2087,7 +2091,7 @@ describe('TaskEditor', () => {
       await s.press(s.importanceButton('Not important'));
 
       expect(s.send).toHaveBeenCalledTimes(2);
-      expect(sent(s.send, 1)).toEqual(editTask('t1', { important: false }));
+      expect(sent(s.send, 1)).toEqual(editTask('t1', { importance: Importance.Low }));
     });
 
     it('shows the confirmation in place of the Drop button, and Cancel brings the button back', async () => {

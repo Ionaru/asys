@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, expect, it } from 'vitest';
-import { blockedReasons, isAvailable, isOverdue, TaskStatus, BlockedReasonTag } from '../index';
+import {
+  blockedReasons,
+  Importance,
+  isAvailable,
+  isOverdue,
+  TaskStatus,
+  BlockedReasonTag,
+} from '../index';
 import { AMS, aLink, aTask, blockerIdsOf } from '../test/builders';
 
 const SLACK = 'Send Slack message to gauge attendees';
@@ -21,7 +28,7 @@ describe('S2 Team lunch session', () => {
       availableFrom: { date: '2026-10-15', time: '08:00' },
       due: { date: '2026-10-16', time: '10:00' },
       estimateMinutes: 15,
-      important: true,
+      importance: Importance.Normal,
     });
     const links = [aLink('Order lunch', SLACK)];
     const slackIn = (status: TaskStatus) => aTask({ id: SLACK, status });

@@ -41,7 +41,7 @@ describe('isAvailable', () => {
   });
 
   it('is false for a Task in the Inbox', () => {
-    expect(isAvailable(aTask({ id: 'X', important: null }), [], [], NOW, AMS)).toBe(false);
+    expect(isAvailable(aTask({ id: 'X', importance: null }), [], [], NOW, AMS)).toBe(false);
   });
 
   it('is false for a Task without an estimate', () => {

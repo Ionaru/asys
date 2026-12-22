@@ -68,6 +68,7 @@ const expectedNames = [
   'DateSpec',
   'MinuteInterval',
   'ActiveHours',
+  'Importance',
   'Task',
   'BlockerLink',
   'Area',

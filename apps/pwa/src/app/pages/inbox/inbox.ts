@@ -60,14 +60,14 @@ const EMPTY_DRAFT: TaskDraft = {
   title: '',
   notes: '',
   areaId: '',
-  important: null,
+  importance: null,
   estimateMinutes: null,
   availableFrom: null,
   due: null,
 };
 
 /** The fields the reason line reads, so typing a Title or Notes does not explain the Task again. */
-const PREVIEW_KEYS = ['important', 'estimateMinutes', 'areaId', 'availableFrom', 'due'] as const;
+const PREVIEW_KEYS = ['importance', 'estimateMinutes', 'areaId', 'availableFrom', 'due'] as const;
 
 const areaChoices = (state: DomainState): readonly AreaChoice[] =>
   state.areas.map((area) => ({ id: area.id, name: area.name })).sort(byAreaName);
@@ -268,7 +268,7 @@ export class Inbox {
     if (
       state === null ||
       task === null ||
-      draft.important === null ||
+      draft.importance === null ||
       draft.estimateMinutes === null
     ) {
       return null;

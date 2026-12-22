@@ -12,6 +12,7 @@ import { provideRouter } from '@angular/router';
 import {
   CommandTag,
   currentArea,
+  Importance,
   IsoWeekday,
   pick,
   reasonFact,
@@ -66,7 +67,7 @@ const task = (overrides: Partial<Task> & Pick<Task, 'id' | 'title'>): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -91,7 +92,7 @@ const INVOICE = task({
   title: 'Pay the invoice',
   due: { date: '2026-10-01' },
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 1,
 });
 
@@ -99,7 +100,7 @@ const DENTIST = task({
   id: 'dentist',
   title: 'Call the dentist',
   estimateMinutes: 20,
-  important: true,
+  importance: Importance.Normal,
   createdAt: 2,
 });
 
@@ -107,7 +108,7 @@ const PLANTS = task({
   id: 'plants',
   title: 'Water the plants',
   estimateMinutes: 1,
-  important: false,
+  importance: Importance.Low,
   createdAt: 3,
 });
 
@@ -871,7 +872,7 @@ describe('Now', () => {
         const early = task({
           id: 'early',
           title: 'Early bird',
-          important: false,
+          importance: Importance.Low,
           due: { date: '2026-10-04', time: '10:15' },
           estimateMinutes: 20,
           createdAt: 2,
@@ -962,7 +963,7 @@ describe('Now', () => {
 
     it('links to the Inbox for one Task that waits for Triage', async () => {
       const { root } = await setup({
-        state: domainState([task({ id: 'x', title: 'X', important: null })]),
+        state: domainState([task({ id: 'x', title: 'X', importance: null })]),
       });
       const link = must(root().querySelector('p.now__text a'));
 
@@ -973,7 +974,7 @@ describe('Now', () => {
     it('links to the Inbox for several Tasks that wait for Triage', async () => {
       const { root } = await setup({
         state: domainState([
-          task({ id: 'x', title: 'X', important: null }),
+          task({ id: 'x', title: 'X', importance: null }),
           task({ id: 'y', title: 'Y', estimateMinutes: null, createdAt: 2 }),
         ]),
       });
@@ -1093,7 +1094,7 @@ describe('Now', () => {
       const early = task({
         id: 'early',
         title: 'Early bird',
-        important: false,
+        importance: Importance.Low,
         due: { date: '2026-10-04', time: '10:15' },
         estimateMinutes: 20,
         createdAt: 2,
@@ -2199,7 +2200,7 @@ describe('Now', () => {
     const EARLY = task({
       id: 'early',
       title: 'Early bird',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-04', time: '10:15' },
       estimateMinutes: 20,
       createdAt: 2,
@@ -2452,7 +2453,7 @@ describe('Now', () => {
         const early = task({
           id: 'early',
           title: 'Early bird',
-          important: false,
+          importance: Importance.Low,
           due: { date: '2026-10-04', time: '10:15' },
           estimateMinutes: 20,
           createdAt: 2,
@@ -2460,7 +2461,7 @@ describe('Now', () => {
         const calm = task({
           id: 'calm',
           title: 'Calm one',
-          important: false,
+          importance: Importance.Low,
           estimateMinutes: 20,
           createdAt: 3,
         });

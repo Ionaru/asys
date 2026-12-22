@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   CommandTag,
+  Importance,
   NotApplicableReason,
   RejectedReason,
   TaskKind,
@@ -50,7 +51,7 @@ const EMPTY_DRAFT: TaskDraft = {
   title: '',
   notes: '',
   areaId: '',
-  important: null,
+  importance: null,
   estimateMinutes: null,
   availableFrom: null,
   due: null,
@@ -60,7 +61,7 @@ const STORED_DRAFT: TaskDraft = {
   title: 'Buy milk',
   notes: '',
   areaId: 'a1',
-  important: true,
+  importance: Importance.Normal,
   estimateMinutes: 30,
   availableFrom: null,
   due: null,
@@ -77,7 +78,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   availableFrom: null,
   due: null,
   estimateMinutes: 30,
-  important: true,
+  importance: Importance.Normal,
   voice: null,
   privacy: null,
   dueMoveCount: 0,
@@ -350,7 +351,7 @@ describe('TaskDraftSaver', () => {
     it('sends nothing before the Task has appeared, even for an edited draft, nor when it appears', async () => {
       const { saver, state, send, settle, edit } = await setup(null);
 
-      edit({ title: 'Typed', important: false });
+      edit({ title: 'Typed', importance: Importance.Low });
       saver.commit();
       await settle();
       state.set(stored());
@@ -364,7 +365,7 @@ describe('TaskDraftSaver', () => {
 
       state.set(without());
       await settle();
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(send).not.toHaveBeenCalled();
@@ -374,7 +375,7 @@ describe('TaskDraftSaver', () => {
       const { saver, send, sends, settle, edit } = await setup();
 
       saver.halt();
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ areaId: 'a2' });
       await settle();
@@ -385,14 +386,16 @@ describe('TaskDraftSaver', () => {
       await settle();
 
       expect(sends).toHaveLength(1);
-      expect(must(sends[0]).command).toStrictEqual(editCommand({ important: false, areaId: 'a2' }));
+      expect(must(sends[0]).command).toStrictEqual(
+        editCommand({ importance: Importance.Low, areaId: 'a2' }),
+      );
     });
 
     it('sends nothing while DataStore.awaitingSync holds the Task, and one save follows when it stops holding it', async () => {
       const { awaitingSync, send, sends, settle, edit } = await setup();
 
       awaitingSync.set(new Set(['t1']));
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(send).not.toHaveBeenCalled();
@@ -401,14 +404,14 @@ describe('TaskDraftSaver', () => {
       await settle();
 
       expect(sends).toHaveLength(1);
-      expect(must(sends[0]).command).toStrictEqual(editCommand({ important: false }));
+      expect(must(sends[0]).command).toStrictEqual(editCommand({ importance: Importance.Low }));
     });
 
     it('is not blocked by awaitingSync holding another Task', async () => {
       const { awaitingSync, sends, settle, edit } = await setup();
 
       awaitingSync.set(new Set(['t2']));
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(sends).toHaveLength(1);
@@ -419,11 +422,11 @@ describe('TaskDraftSaver', () => {
     it('sends one EditTask for one tap, with the status the Task was stored with', async () => {
       const { saver, send, sends, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(send).toHaveBeenCalledTimes(1);
-      expect(must(sends[0]).command).toStrictEqual(editCommand({ important: false }));
+      expect(must(sends[0]).command).toStrictEqual(editCommand({ importance: Importance.Low }));
       expect(saver.state()).toBe(SaveState.Saving);
     });
 
@@ -432,11 +435,11 @@ describe('TaskDraftSaver', () => {
 
       state.set(stored({ status: TaskStatus.Delegated }));
       await settle();
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(sends).toHaveLength(1);
-      expect(must(sends[0]).command).toStrictEqual(editCommand({ important: false }));
+      expect(must(sends[0]).command).toStrictEqual(editCommand({ importance: Importance.Low }));
     });
 
     it('never sends for typing alone, whether title or notes', async () => {
@@ -479,34 +482,34 @@ describe('TaskDraftSaver', () => {
     it('sends only the tap when a title is typed but not committed, and the Applied keeps the typed title', async () => {
       const { saver, sends, finish, settle, edit } = await setup();
 
-      edit({ title: 'Buy ', important: false });
+      edit({ title: 'Buy ', importance: Importance.Low });
       await settle();
 
       expect(sends).toHaveLength(1);
-      expect(must(sends[0]).command).toStrictEqual(editCommand({ important: false }));
+      expect(must(sends[0]).command).toStrictEqual(editCommand({ importance: Importance.Low }));
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(saver.model().title).toBe('Buy ');
-      expect(saver.model().important).toBe(false);
-      expect(saver.baseline()?.important).toBe(false);
+      expect(saver.model().importance).toBe(Importance.Low);
+      expect(saver.baseline()?.importance).toBe(Importance.Low);
       expect(sends).toHaveLength(1);
     });
 
     it('sends both values for an Inbox Task that gets an Importance and an Estimate', async () => {
       const { saver, sends, settle, edit } = await setup(
-        stored({ important: null, estimateMinutes: null }),
+        stored({ importance: null, estimateMinutes: null }),
       );
 
       expect(saver.needsImportance()).toBe(false);
       expect(saver.needsEstimate()).toBe(false);
 
-      edit({ important: true, estimateMinutes: 15 });
+      edit({ importance: Importance.Normal, estimateMinutes: 15 });
       await settle();
 
       expect(sends).toHaveLength(1);
       expect(must(sends[0]).command).toStrictEqual(
-        editCommand({ important: true, estimateMinutes: 15 }),
+        editCommand({ importance: Importance.Normal, estimateMinutes: 15 }),
       );
     });
 
@@ -537,7 +540,7 @@ describe('TaskDraftSaver', () => {
       expect(saver.needsImportance()).toBe(false);
       expect(send).not.toHaveBeenCalled();
 
-      edit({ important: null });
+      edit({ importance: null });
       await settle();
 
       expect(saver.needsImportance()).toBe(true);
@@ -559,24 +562,24 @@ describe('TaskDraftSaver', () => {
     it('sets Saved with no message on Applied, adopting the stored values as the baseline', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(saver.state()).toBe(SaveState.Saving);
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(saver.state()).toBe(SaveState.Saved);
       expect(saver.message()).toBe('');
-      expect(saver.baseline()).toStrictEqual({ ...STORED_DRAFT, important: false });
-      expect(saver.model()).toStrictEqual({ ...STORED_DRAFT, important: false });
+      expect(saver.baseline()).toStrictEqual({ ...STORED_DRAFT, importance: Importance.Low });
+      expect(saver.model()).toStrictEqual({ ...STORED_DRAFT, importance: Importance.Low });
       expect(sends).toHaveLength(1);
     });
 
     it('sends exactly two EditTasks for two taps during a send, the second carrying what changed meanwhile', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ estimateMinutes: 15 });
       edit({ areaId: 'a2' });
@@ -584,14 +587,18 @@ describe('TaskDraftSaver', () => {
 
       expect(sends).toHaveLength(1);
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(sends).toHaveLength(2);
       expect(must(sends[1]).command).toStrictEqual(
         editCommand({ estimateMinutes: 15, areaId: 'a2' }),
       );
 
-      await finish(1, APPLIED, stored({ important: false, estimateMinutes: 15, areaId: 'a2' }));
+      await finish(
+        1,
+        APPLIED,
+        stored({ importance: Importance.Low, estimateMinutes: 15, areaId: 'a2' }),
+      );
 
       expect(sends).toHaveLength(2);
       expect(saver.state()).toBe(SaveState.Saved);
@@ -600,16 +607,16 @@ describe('TaskDraftSaver', () => {
     it('keeps a field edited during the send, and the next send carries it', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      edit({ important: true });
+      edit({ importance: Importance.Normal });
       await settle();
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
-      expect(saver.baseline()?.important).toBe(false);
+      expect(saver.baseline()?.importance).toBe(Importance.Low);
       expect(sends).toHaveLength(2);
-      expect(must(sends[1]).command).toStrictEqual(editCommand({ important: true }));
+      expect(must(sends[1]).command).toStrictEqual(editCommand({ importance: Importance.Normal }));
     });
 
     it('never overwrites text typed during a send when it settles', async () => {
@@ -632,7 +639,7 @@ describe('TaskDraftSaver', () => {
     it('keeps the baseline and sends nothing more when the Task left the store during the send', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       const baseline = saver.baseline();
@@ -647,7 +654,7 @@ describe('TaskDraftSaver', () => {
     it('sends nothing more after an Applied whose poll failed, even once awaitingSync clears and the store catches up', async () => {
       const { awaitingSync, saver, state, sends, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       // The poll failed: the store still shows the old values and holds the Task.
@@ -655,21 +662,21 @@ describe('TaskDraftSaver', () => {
       await finish(0, APPLIED);
 
       expect(saver.state()).toBe(SaveState.Saved);
-      expect(saver.model().important).toBe(false);
+      expect(saver.model().importance).toBe(Importance.Low);
       expect(sends).toHaveLength(1);
 
-      state.set(stored({ important: false }));
+      state.set(stored({ importance: Importance.Low }));
       awaitingSync.set(new Set());
       await settle();
 
       expect(sends).toHaveLength(1);
-      expect(saver.baseline()?.important).toBe(false);
+      expect(saver.baseline()?.importance).toBe(Importance.Low);
     });
 
     it('sets Failed with the message, asks the store to refresh and does not resend on a later poll', async () => {
       const { saver, state, refresh, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
 
@@ -688,7 +695,7 @@ describe('TaskDraftSaver', () => {
     it('resends the identical command with the same idempotency key on retry(), and clears the message on Applied', async () => {
       const { saver, next, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
       saver.retry();
@@ -700,7 +707,7 @@ describe('TaskDraftSaver', () => {
       expect(next).toHaveBeenCalledTimes(1);
       expect(saver.state()).toBe(SaveState.Saving);
 
-      await finish(1, APPLIED, stored({ important: false }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low }));
 
       expect(saver.state()).toBe(SaveState.Saved);
       expect(saver.message()).toBe('');
@@ -709,14 +716,16 @@ describe('TaskDraftSaver', () => {
     it('sends again with a new key once the patch of a Failed send has changed', async () => {
       const { sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
       edit({ areaId: 'a2' });
       await settle();
 
       expect(sends).toHaveLength(2);
-      expect(must(sends[1]).command).toStrictEqual(editCommand({ important: false, areaId: 'a2' }));
+      expect(must(sends[1]).command).toStrictEqual(
+        editCommand({ importance: Importance.Low, areaId: 'a2' }),
+      );
       expect(must(sends[1]).key).not.toBe(must(sends[0]).key);
     });
 
@@ -775,11 +784,11 @@ describe('TaskDraftSaver', () => {
     it("follows another device's change to a field the patch did not carry when the answer applies, and sends nothing more", async () => {
       const { saver, sends, finish, edit, settle } = await setup(stored({ estimateMinutes: 45 }));
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false, estimateMinutes: 60 }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low, estimateMinutes: 60 }));
 
-      expect(saver.model().important).toBe(false);
+      expect(saver.model().importance).toBe(Importance.Low);
       expect(saver.model().estimateMinutes).toBe(60);
       expect(saver.baseline()?.estimateMinutes).toBe(60);
       expect(sends).toHaveLength(1);
@@ -789,9 +798,9 @@ describe('TaskDraftSaver', () => {
     it('follows a title changed on another device when the answer applies, in model and committed text, and sends nothing more', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false, title: 'Buy bread' }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low, title: 'Buy bread' }));
 
       expect(saver.model().title).toBe('Buy bread');
       expect(saver.committed().title).toBe('Buy bread');
@@ -801,11 +810,11 @@ describe('TaskDraftSaver', () => {
     it("keeps text typed during the send when the answer applies together with another device's title, and sends nothing more", async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ title: 'Buy ' });
       await settle();
-      await finish(0, APPLIED, stored({ important: false, title: 'Buy bread' }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low, title: 'Buy bread' }));
 
       expect(saver.model().title).toBe('Buy ');
       expect(saver.committed().title).toBe('Buy bread');
@@ -818,12 +827,12 @@ describe('TaskDraftSaver', () => {
         stored({ estimateMinutes: 45 }),
       );
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       awaitingSync.set(new Set(['t1']));
-      await finish(0, APPLIED, stored({ important: false, estimateMinutes: 60 }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low, estimateMinutes: 60 }));
 
-      expect(saver.model().important).toBe(false);
+      expect(saver.model().importance).toBe(Importance.Low);
       expect(saver.model().estimateMinutes).toBe(45);
       expect(sends).toHaveLength(1);
     });
@@ -831,13 +840,13 @@ describe('TaskDraftSaver', () => {
     it("sets Saved and clears the message of a Failed send when a poll shows the draft's values stored, sending nothing", async () => {
       const { saver, state, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
 
       expect(saver.state()).toBe(SaveState.Failed);
 
-      state.set(stored({ important: false }));
+      state.set(stored({ importance: Importance.Low }));
       await settle();
 
       expect(saver.state()).toBe(SaveState.Saved);
@@ -849,10 +858,10 @@ describe('TaskDraftSaver', () => {
     it('sets Saved and clears the message of a Failed send when the person sets the field back', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
-      edit({ important: true });
+      edit({ importance: Importance.Normal });
       await settle();
 
       expect(saver.state()).toBe(SaveState.Saved);
@@ -886,7 +895,7 @@ describe('TaskDraftSaver', () => {
     it('sets Refused with the message on KeyReused and resends nothing', async () => {
       const { saver, state, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, KEY_REUSED);
 
@@ -902,7 +911,7 @@ describe('TaskDraftSaver', () => {
     it('sets Stopped with the message on NotApplicable, and sends nothing more in this visit', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, NOT_APPLICABLE);
 
@@ -926,7 +935,7 @@ describe('TaskDraftSaver', () => {
     it('stops the loop on SignedOut and leaves the message empty', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ estimateMinutes: 15 });
       await settle();
@@ -939,7 +948,7 @@ describe('TaskDraftSaver', () => {
     it('replaces the message of a Failed send by an empty one once a later send is Applied', async () => {
       const { saver, sends, finish, edit, settle } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
 
@@ -947,7 +956,7 @@ describe('TaskDraftSaver', () => {
 
       edit({ areaId: 'a2' });
       await settle();
-      await finish(1, APPLIED, stored({ important: false, areaId: 'a2' }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low, areaId: 'a2' }));
 
       expect(saver.message()).toBe('');
       expect(sends).toHaveLength(2);
@@ -1015,7 +1024,7 @@ describe('TaskDraftSaver', () => {
     it('queues the command during a send and sends it after, once, however often it is flushed', async () => {
       const { saver, sends, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ title: 'Buy oat milk' });
       saver.flush();
@@ -1024,14 +1033,14 @@ describe('TaskDraftSaver', () => {
 
       expect(sends).toHaveLength(1);
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(sends).toHaveLength(2);
       expect(must(sends[1]).command).toStrictEqual(
-        editCommand({ important: false, title: 'Buy oat milk' }),
+        editCommand({ importance: Importance.Low, title: 'Buy oat milk' }),
       );
 
-      await finish(1, APPLIED, stored({ important: false, title: 'Buy oat milk' }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low, title: 'Buy oat milk' }));
 
       expect(sends).toHaveLength(2);
     });
@@ -1039,7 +1048,7 @@ describe('TaskDraftSaver', () => {
     it('sends the queued command after the send settles even when the Task is no longer in the store', async () => {
       const { saver, sends, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ title: 'Buy oat milk' });
       saver.flush();
@@ -1047,19 +1056,19 @@ describe('TaskDraftSaver', () => {
 
       expect(sends).toHaveLength(2);
       expect(must(sends[1]).command).toStrictEqual(
-        editCommand({ important: false, title: 'Buy oat milk' }),
+        editCommand({ importance: Importance.Low, title: 'Buy oat milk' }),
       );
     });
 
     it('drops the queued command when halt() was called before the send settled', async () => {
       const { saver, sends, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ title: 'Buy oat milk' });
       saver.flush();
       saver.halt();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(sends).toHaveLength(1);
     });
@@ -1079,7 +1088,7 @@ describe('TaskDraftSaver', () => {
     it('commits but sends nothing when Stopped', async () => {
       const { saver, sends, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, NOT_APPLICABLE);
       edit({ title: 'Buy oat milk' });
@@ -1107,7 +1116,7 @@ describe('TaskDraftSaver', () => {
       const { saver, sends, finish, settle, edit } = await setup();
       let idle = false;
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ estimateMinutes: 15 });
       await settle();
@@ -1119,7 +1128,7 @@ describe('TaskDraftSaver', () => {
 
       expect(idle).toBe(false);
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(idle).toBe(true);
       expect(sends).toHaveLength(1);
@@ -1142,19 +1151,19 @@ describe('TaskDraftSaver', () => {
       const { saver, sends, finish, settle, edit } = await setup();
       let idle = false;
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ title: 'Buy oat milk' });
       saver.flush();
       void saver.idle().then(() => {
         idle = true;
       });
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(sends).toHaveLength(2);
       expect(idle).toBe(false);
 
-      await finish(1, APPLIED, stored({ important: false, title: 'Buy oat milk' }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low, title: 'Buy oat milk' }));
 
       expect(idle).toBe(true);
     });
@@ -1163,7 +1172,7 @@ describe('TaskDraftSaver', () => {
       const { saver, sends, settle, edit } = await setup();
 
       saver.halt();
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       saver.resume();
       await settle();
@@ -1193,18 +1202,20 @@ describe('TaskDraftSaver', () => {
     it('sends on pagehide', async () => {
       const { runCommand, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       window.dispatchEvent(new Event('pagehide'));
 
       expect(runCommand).toHaveBeenCalledTimes(1);
-      expect(runCommand.mock.calls[0]?.[0]).toStrictEqual(editCommand({ important: false }));
+      expect(runCommand.mock.calls[0]?.[0]).toStrictEqual(
+        editCommand({ importance: Importance.Low }),
+      );
       expect(runCommand.mock.calls[0]?.[2]).toStrictEqual({ keepalive: true });
     });
 
     it('sends nothing on visibilitychange while the page is visible', async () => {
       const { runCommand, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       setVisibility('visible');
       document.dispatchEvent(new Event('visibilitychange'));
 
@@ -1225,7 +1236,7 @@ describe('TaskDraftSaver', () => {
       const halted = await setup();
 
       halted.saver.halt();
-      halted.edit({ important: false });
+      halted.edit({ importance: Importance.Low });
       window.dispatchEvent(new Event('pagehide'));
 
       expect(halted.runCommand).not.toHaveBeenCalled();
@@ -1235,7 +1246,7 @@ describe('TaskDraftSaver', () => {
 
       missing.state.set(without());
       await missing.settle();
-      missing.edit({ important: false });
+      missing.edit({ importance: Importance.Low });
       window.dispatchEvent(new Event('pagehide'));
 
       expect(missing.runCommand).not.toHaveBeenCalled();
@@ -1243,7 +1254,7 @@ describe('TaskDraftSaver', () => {
 
       const stopped = await setup();
 
-      stopped.edit({ important: false });
+      stopped.edit({ importance: Importance.Low });
       await stopped.settle();
       await stopped.finish(0, NOT_APPLICABLE);
       stopped.edit({ areaId: 'a2' });
@@ -1256,7 +1267,7 @@ describe('TaskDraftSaver', () => {
       const { awaitingSync, runCommand, edit } = await setup();
 
       awaitingSync.set(new Set(['t1']));
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       window.dispatchEvent(new Event('pagehide'));
       setVisibility('hidden');
       document.dispatchEvent(new Event('visibilitychange'));
@@ -1337,19 +1348,19 @@ describe('TaskDraftSaver', () => {
     it('takes no again pass: the in-flight send finishes and at most the flushed command follows', async () => {
       const { sends, destroy, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       edit({ estimateMinutes: 15 });
       await settle();
       destroy();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(sends).toHaveLength(2);
       expect(must(sends[1]).command).toStrictEqual(
-        editCommand({ important: false, estimateMinutes: 15 }),
+        editCommand({ importance: Importance.Low, estimateMinutes: 15 }),
       );
 
-      await finish(1, APPLIED, stored({ important: false, estimateMinutes: 15 }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low, estimateMinutes: 15 }));
 
       expect(sends).toHaveLength(2);
     });
@@ -1357,7 +1368,7 @@ describe('TaskDraftSaver', () => {
     it('sends nothing on visibilitychange or pagehide afterwards', async () => {
       const { runCommand, destroy, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       destroy();
       setVisibility('hidden');
       document.dispatchEvent(new Event('visibilitychange'));
@@ -1377,12 +1388,12 @@ describe('TaskDraftSaver', () => {
     it('is false while a send is in flight and true once it is Applied with nothing pending', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
 
       expect(saver.saved()).toBe(false);
 
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
 
       expect(saver.saved()).toBe(true);
     });
@@ -1390,7 +1401,7 @@ describe('TaskDraftSaver', () => {
     it('is false after Failed', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
       await finish(0, FAILED);
 
@@ -1400,9 +1411,9 @@ describe('TaskDraftSaver', () => {
     it('is false while a title is typed but not committed, and true again after the commit is saved', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
       edit({ title: 'Buy ' });
       await settle();
 
@@ -1410,7 +1421,7 @@ describe('TaskDraftSaver', () => {
 
       saver.commit();
       await settle();
-      await finish(1, APPLIED, stored({ important: false, title: 'Buy' }));
+      await finish(1, APPLIED, stored({ importance: Importance.Low, title: 'Buy' }));
 
       expect(saver.saved()).toBe(true);
     });
@@ -1418,9 +1429,9 @@ describe('TaskDraftSaver', () => {
     it('is false while an Estimate is needed', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
       edit({ estimateMinutes: null });
       await settle();
 
@@ -1434,7 +1445,7 @@ describe('TaskDraftSaver', () => {
       edit({ areaId: 'a2' });
       await settle();
       await finish(0, APPLIED, stored({ areaId: 'a2' }));
-      edit({ important: null });
+      edit({ importance: null });
       await settle();
 
       expect(saver.needsImportance()).toBe(true);
@@ -1444,9 +1455,9 @@ describe('TaskDraftSaver', () => {
     it('is false while a title is needed', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
       edit({ title: '' });
       saver.commit();
       await settle();
@@ -1458,9 +1469,9 @@ describe('TaskDraftSaver', () => {
     it('is false while a change is pending, such as after halt()', async () => {
       const { saver, finish, settle, edit } = await setup();
 
-      edit({ important: false });
+      edit({ importance: Importance.Low });
       await settle();
-      await finish(0, APPLIED, stored({ important: false }));
+      await finish(0, APPLIED, stored({ importance: Importance.Low }));
       saver.halt();
       edit({ areaId: 'a2' });
       await settle();

@@ -8,7 +8,7 @@ import { aLink, aTask, anArea } from '../../test/builders';
 import { pick, ExclusionReasonTag } from './picker';
 import { BlockedReasonTag } from '../task/blocked';
 import { Quadrant } from '../task/priority';
-import { TaskStatus } from '../task/task';
+import { Importance, TaskStatus } from '../task/task';
 import fc from 'fast-check';
 
 const AMS = 'Europe/Amsterdam';
@@ -28,13 +28,13 @@ describe('pick ranking', () => {
   it('ranks an overdue Task above a non-overdue do Task', () => {
     const late = aTask({
       id: 'late',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-13', time: '17:00' },
       estimateMinutes: 10,
     });
     const big = aTask({
       id: 'big',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-15', time: '12:00' },
       estimateMinutes: 30,
     });
@@ -45,22 +45,22 @@ describe('pick ranking', () => {
   });
 
   it('orders quadrants do, plan, delegate, drop', () => {
-    const x = aTask({ id: 'x', important: false, createdAt: 1 });
+    const x = aTask({ id: 'x', importance: Importance.Low, createdAt: 1 });
     const g = aTask({
       id: 'g',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-15', time: '12:00' },
       createdAt: 2,
     });
     const p = aTask({
       id: 'p',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-11-30', time: '12:00' },
       createdAt: 3,
     });
     const d = aTask({
       id: 'd',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-15', time: '12:00' },
       createdAt: 4,
     });
@@ -70,13 +70,13 @@ describe('pick ranking', () => {
   it('ranks the quadrant before the latest start', () => {
     const g = aTask({
       id: 'g',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-15', time: '12:00' },
       estimateMinutes: 600,
     });
     const d = aTask({
       id: 'd',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-15', time: '12:00' },
       estimateMinutes: 30,
     });
@@ -88,16 +88,16 @@ describe('pick ranking', () => {
   });
 
   it('ranks the earlier latest start first, and a Task without one last', () => {
-    const none = aTask({ id: 'none', important: true, due: null, createdAt: 0 });
+    const none = aTask({ id: 'none', importance: Importance.Normal, due: null, createdAt: 0 });
     const later = aTask({
       id: 'later',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-11-30', time: '12:00' },
       createdAt: 1,
     });
     const sooner = aTask({
       id: 'sooner',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-11-20', time: '12:00' },
       createdAt: 5,
     });
@@ -108,20 +108,20 @@ describe('pick ranking', () => {
   });
 
   it('breaks a full tie by createdAt ascending', () => {
-    const t1 = aTask({ id: 't1', important: false, createdAt: 2 });
-    const t2 = aTask({ id: 't2', important: false, createdAt: 1 });
+    const t1 = aTask({ id: 't1', importance: Importance.Low, createdAt: 2 });
+    const t2 = aTask({ id: 't2', importance: Importance.Low, createdAt: 1 });
     expect(ids(run([t1, t2]).ranked)).toEqual(['t2', 't1']);
   });
 
   it('breaks an equal createdAt by id ascending', () => {
-    const b = aTask({ id: 'b', important: false, createdAt: 1 });
-    const a = aTask({ id: 'a', important: false, createdAt: 1 });
+    const b = aTask({ id: 'b', importance: Importance.Low, createdAt: 1 });
+    const a = aTask({ id: 'a', importance: Importance.Low, createdAt: 1 });
     expect(ids(run([b, a]).ranked)).toEqual(['a', 'b']);
   });
 
   it('compares ids by code unit, so an upper-case id precedes its lower-case twin', () => {
-    const lower = aTask({ id: 'b', important: false, createdAt: 1 });
-    const upper = aTask({ id: 'B', important: false, createdAt: 1 });
+    const lower = aTask({ id: 'b', importance: Importance.Low, createdAt: 1 });
+    const upper = aTask({ id: 'B', importance: Importance.Low, createdAt: 1 });
     expect(ids(run([lower, upper]).ranked)).toEqual(['B', 'b']);
   });
 
@@ -129,7 +129,7 @@ describe('pick ranking', () => {
     const task = (i: number, due: number | null, createdAt: number, from: number | null) =>
       aTask({
         id: `t${i}`,
-        important: i % 2 === 0,
+        importance: i % 2 === 0 ? Importance.Normal : Importance.Low,
         createdAt,
         due: due === null ? null : { date: `2026-11-${String(due).padStart(2, '0')}` },
         availableFrom: from === null ? null : { date: `2026-10-${String(from).padStart(2, '0')}` },
@@ -160,7 +160,7 @@ describe('pick along a blocker chain', () => {
   const chain = () => {
     const design = aTask({
       id: 'Design card image',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-10-19', time: '17:00' },
       estimateMinutes: 20,
       createdAt: 1,
@@ -185,7 +185,7 @@ describe('pick along a blocker chain', () => {
     });
     const other = aTask({
       id: 'other',
-      important: true,
+      importance: Importance.Normal,
       due: { date: '2026-11-30', time: '12:00' },
       createdAt: 5,
     });
@@ -222,16 +222,17 @@ describe('pick along a blocker chain', () => {
 describe('pick reasons', () => {
   const big = aTask({
     id: 'big',
-    important: true,
+    importance: Importance.Normal,
     due: { date: '2026-10-15', time: '12:00' },
     estimateMinutes: 30,
   });
 
-  it('gives a ranked Task its overdue, quadrant, urgent and latestStart', () => {
+  it('gives a ranked Task its overdue, quadrant, urgent, importance and latestStart', () => {
     expect(run([big]).ranked[0]?.reason).toEqual({
       overdue: false,
       quadrant: Quadrant.Do,
       urgent: true,
+      importance: Importance.Normal,
       latestStart: at('2026-10-15T09:30:00.000Z'),
     });
   });
@@ -247,7 +248,7 @@ describe('pick reasons', () => {
   it('gives an overdue Task the Due text', () => {
     const late = aTask({
       id: 'late',
-      important: false,
+      importance: Importance.Low,
       due: { date: '2026-10-13', time: '17:00' },
       estimateMinutes: 10,
     });
@@ -264,7 +265,7 @@ describe('pick reasons', () => {
     (minutes, text) => {
       const today = aTask({
         id: 'today',
-        important: false,
+        importance: Importance.Low,
         due: { date: '2026-10-04' },
         estimateMinutes: minutes,
       });
@@ -273,7 +274,11 @@ describe('pick reasons', () => {
   );
 
   it('gives an overdue important Task the Due text with important', () => {
-    const late = aTask({ id: 'late', important: true, due: { date: '2026-10-03', time: '17:00' } });
+    const late = aTask({
+      id: 'late',
+      importance: Importance.Normal,
+      due: { date: '2026-10-03', time: '17:00' },
+    });
     expect(run([late], [], at('2026-10-04T08:00:00.000Z')).ranked[0]?.reasonText).toBe(
       'Due yesterday 17:00 · important',
     );
@@ -369,7 +374,7 @@ describe('pick waiting', () => {
 
 describe('pick exclusions', () => {
   it('lists an Inbox, a Delegated and a Done Task in neither list', () => {
-    const inbox = aTask({ id: 'inbox', important: null });
+    const inbox = aTask({ id: 'inbox', importance: null });
     const delegated = aTask({ id: 'delegated', status: TaskStatus.Delegated });
     const done = aTask({ id: 'done', status: TaskStatus.Done });
     const result = run([inbox, delegated, done]);
@@ -387,7 +392,7 @@ describe('pick exclusions', () => {
 
   it('does not mutate its inputs', () => {
     const tasks = Object.freeze([
-      Object.freeze(aTask({ id: 'b', important: false })),
+      Object.freeze(aTask({ id: 'b', importance: Importance.Low })),
       Object.freeze(aTask({ id: 'a', availableFrom: { date: '2026-10-15' } })),
     ]);
     const links = Object.freeze([Object.freeze(aLink('a', 'b'))]);
@@ -480,7 +485,7 @@ describe('pick Current Area', () => {
 
   it('does not count an Inbox, a Done, a Dropped or a Delegated Task', () => {
     const tasks = [
-      aTask({ id: 'inbox', areaId: 'work', important: null }),
+      aTask({ id: 'inbox', areaId: 'work', importance: null }),
       aTask({ id: 'done', areaId: 'work', status: TaskStatus.Done }),
       aTask({ id: 'dropped', areaId: 'work', status: TaskStatus.Dropped }),
       aTask({ id: 'delegated', areaId: 'work', status: TaskStatus.Delegated }),

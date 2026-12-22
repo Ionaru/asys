@@ -2,7 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { areaId, seedTask } from './support/seed.ts';
+import { areaId, Importance, seedTask } from './support/seed.ts';
 import { addDays, localToday, skipNearMidnight } from './support/time.ts';
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -41,7 +41,7 @@ test('Work gets Active hours for the whole day, then none now, and its Task leav
 
   await seedTask(page, {
     title: 'Work task in hours',
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
     areaId: work,
   });
@@ -85,7 +85,7 @@ test('The Urgency window moves an important Task between Plan and Do', async ({ 
   skipNearMidnight(test);
   await seedTask(page, {
     title: 'Window task',
-    important: true,
+    importance: Importance.Normal,
     estimateMinutes: 25,
     due: { date: addDays(localToday().date, 3), time: '12:00' },
   });

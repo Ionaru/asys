@@ -13,7 +13,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import type { DateSpec, LocalDate, Quadrant } from '@asys/domain';
+import type { DateSpec, Importance, LocalDate, Quadrant } from '@asys/domain';
 
 import { Button, ButtonSize, ButtonVariant } from '../../atoms/button/button';
 import { FieldError } from '../../atoms/field-error/field-error';
@@ -36,7 +36,7 @@ import { EstimateLayout, EstimatePicker } from '../estimate-picker/estimate-pick
 export interface TriageDraft {
   readonly title: string;
   readonly notes: string;
-  readonly important: boolean | null;
+  readonly importance: Importance | null;
   readonly estimateMinutes: number | null;
   readonly areaId: string;
   readonly availableFrom: DateSpec | null;
@@ -141,20 +141,20 @@ export class TriageCard {
 
   protected readonly areaOptions = computed(() => areaSelectOptions(this.areas()));
 
-  protected readonly importanceNeed = computed(() => this.#need(this.draft().important !== null));
+  protected readonly importanceNeed = computed(() => this.#need(this.draft().importance !== null));
 
   protected readonly estimateNeed = computed(() =>
     this.#need(this.draft().estimateMinutes !== null),
   );
 
   protected readonly hintText = computed(() => {
-    const { important, estimateMinutes } = this.draft();
+    const { importance, estimateMinutes } = this.draft();
 
-    if (important === null && estimateMinutes === null) {
+    if (importance === null && estimateMinutes === null) {
       return 'Pick an Importance and an Estimate to triage.';
     }
 
-    if (important === null) {
+    if (importance === null) {
       return 'Pick an Importance to triage.';
     }
 

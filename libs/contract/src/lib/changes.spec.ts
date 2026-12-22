@@ -40,7 +40,7 @@ const task: Task = {
   availableFrom: null,
   due: { date: '2026-12-15' },
   estimateMinutes: 30,
-  important: null,
+  importance: null,
   voice: null,
   privacy: null,
   dueMoveCount: 0,

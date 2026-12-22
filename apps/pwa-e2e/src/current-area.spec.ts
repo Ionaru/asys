@@ -2,7 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
-import { areaId, seedTask } from './support/seed.ts';
+import { areaId, Importance, seedTask } from './support/seed.ts';
 import { addDays, nextDate, skipNearMidnight, zonedDate } from './support/time.ts';
 
 const PERSONAL_TASK = 'Personal Current Area Task';
@@ -15,10 +15,15 @@ const seedBoth = async (page: Page): Promise<void> => {
   await seedTask(page, {
     title: PERSONAL_TASK,
     areaId: personal,
-    important: false,
+    importance: Importance.Low,
     estimateMinutes: 25,
   });
-  await seedTask(page, { title: WORK_TASK, areaId: work, important: false, estimateMinutes: 25 });
+  await seedTask(page, {
+    title: WORK_TASK,
+    areaId: work,
+    importance: Importance.Low,
+    estimateMinutes: 25,
+  });
 };
 
 /** Pins the PWA's clock and loads the seeded Now. The server's clock stays real. */

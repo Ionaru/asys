@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
-import type { Task } from '../task';
+import { Importance, type Task } from '../task';
 import {
   formatDateSpec,
   toLocalDateTime,
@@ -49,5 +49,7 @@ export const reasonTextOn = (
   timeZone: TimeZone,
 ): string => {
   const fact = factOn(task, reason, today, timeZone);
-  return task.important === true ? `${fact} · important` : fact;
+  return task.importance !== null && task.importance !== Importance.Low
+    ? `${fact} · important`
+    : fact;
 };
