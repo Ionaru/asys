@@ -92,7 +92,7 @@ const PENDING: PendingUndo = {
 const TRIAGED: PendingUndo = {
   ...PENDING,
   kind: UndoKind.Triage,
-  status: 'Triaged as Plan',
+  status: 'Triaged as High',
   undoLabel: 'Undo Triage: Pay the invoice',
 };
 
@@ -1344,7 +1344,7 @@ describe('ShellLayout', () => {
       await settle();
 
       expect(undoBar()?.querySelector('.asys-undo__status')?.textContent?.trim()).toBe(
-        'Triaged as Plan',
+        'Triaged as High',
       );
       expect(undoBar()?.querySelector('.asys-undo__title')?.textContent?.trim()).toBe(
         'Pay the invoice',

@@ -63,7 +63,7 @@ export class UndoBar {
 
   readonly title = input<string>('');
 
-  /** The word the Pending layout shows beside its icon, such as `Done`, `Triaged as Plan` or `Dropped`. */
+  /** The word the Pending layout shows beside its icon, such as `Done`, `Triaged as High` or `Dropped`. */
   readonly status = input<string>('Done');
 
   /** The icon the Pending layout shows before the status. */

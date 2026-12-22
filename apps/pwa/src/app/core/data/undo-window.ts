@@ -44,7 +44,7 @@ export interface PendingUndo {
   readonly taskId: string;
   readonly title: string;
   readonly kind: UndoKind;
-  /** The bar's status word: `Done`, `Triaged as Plan` or `Dropped`. */
+  /** The bar's status word: `Done`, `Triaged as High` or `Dropped`. */
   readonly status: string;
   /** The Undo button's accessible name, such as `Undo Done: <title>`. */
   readonly undoLabel: string;
@@ -83,8 +83,8 @@ interface Held {
   readonly task: Task;
   readonly kind: UndoKind;
   readonly command: HeldCommand;
-  /** The Quadrant word a Triage was filed under, for its copy and for a retry; empty for the other kinds. */
-  readonly quadrantWord: string;
+  /** The Importance word of a triaged Task, for its copy and for a retry; empty for the other kinds. */
+  readonly importanceWord: string;
   readonly key: string;
   readonly origin: DoneOrigin;
   /** Work this Done waits for before a normal send, such as an edit still being saved. */
@@ -97,12 +97,12 @@ const sameTask =
   (other: Held): boolean =>
     other.task.id === held.task.id;
 
-const statusOf = (kind: UndoKind, quadrantWord: string): string => {
+const statusOf = (kind: UndoKind, importanceWord: string): string => {
   switch (kind) {
     case UndoKind.Done:
       return 'Done';
     case UndoKind.Triage:
-      return `Triaged as ${quadrantWord}`;
+      return `Triaged as ${importanceWord}`;
     case UndoKind.Drop:
       return 'Dropped';
   }
@@ -119,14 +119,14 @@ const undoLabelOf = (kind: UndoKind, title: string): string => {
   }
 };
 
-const heldAnnouncementOf = (kind: UndoKind, title: string, quadrantWord: string): string => {
+const heldAnnouncementOf = (kind: UndoKind, title: string, importanceWord: string): string => {
   const window = `Undo is available for ${UNDO_WINDOW_MS / 1000} seconds.`;
 
   switch (kind) {
     case UndoKind.Done:
       return `“${title}” is Done. ${window}`;
     case UndoKind.Triage:
-      return `“${title}” is triaged as ${quadrantWord}. ${window}`;
+      return `“${title}” is triaged as ${importanceWord}. ${window}`;
     case UndoKind.Drop:
       return `“${title}” is dropped. ${window}`;
   }
@@ -253,10 +253,10 @@ export class UndoWindow {
 
   /**
    * Applies a Triage to the Task at once and opens its Undo window, as `complete` does for a Done.
-   * `quadrantWord` is the Quadrant the Task lands in, as the bar says it ("Triaged as Plan").
+   * `importanceWord` is the Importance level of the Task, as the bar says it ("Triaged as High").
    */
-  triage(task: Task, command: TriageTask, quadrantWord: string): void {
-    this.#hold(task, UndoKind.Triage, command, quadrantWord, DoneOrigin.Button, undefined);
+  triage(task: Task, command: TriageTask, importanceWord: string): void {
+    this.#hold(task, UndoKind.Triage, command, importanceWord, DoneOrigin.Button, undefined);
   }
 
   /** Drops the Task at once and opens its Undo window, as `complete` does for a Done. */
@@ -303,14 +303,14 @@ export class UndoWindow {
       return;
     }
 
-    const { task, command, quadrantWord } = failed.held;
+    const { task, command, importanceWord } = failed.held;
 
     switch (command._tag) {
       case CommandTag.CompleteTask:
         this.complete(task, DoneOrigin.Button);
         break;
       case CommandTag.TriageTask:
-        this.triage(task, command, quadrantWord);
+        this.triage(task, command, importanceWord);
         break;
       case CommandTag.DropTask:
         this.drop(task);
@@ -507,7 +507,7 @@ export class UndoWindow {
     task: Task,
     kind: UndoKind,
     command: HeldCommand,
-    quadrantWord: string,
+    importanceWord: string,
     origin: DoneOrigin,
     after: Promise<void> | undefined,
   ): void {
@@ -529,19 +529,19 @@ export class UndoWindow {
     }
 
     this.#dataStore.hold(command, key);
-    this.#held = { task, kind, command, quadrantWord, key, origin, after };
+    this.#held = { task, kind, command, importanceWord, key, origin, after };
     this.#remaining = UNDO_WINDOW_MS;
     this.#pendingSignal.set({
       taskId: task.id,
       title: task.title,
       kind,
-      status: statusOf(kind, quadrantWord),
+      status: statusOf(kind, importanceWord),
       undoLabel: undoLabelOf(kind, task.title),
       origin,
       remainingMs: UNDO_WINDOW_MS,
       windowKey: key,
     });
-    this.#announce(heldAnnouncementOf(kind, task.title, quadrantWord));
+    this.#announce(heldAnnouncementOf(kind, task.title, importanceWord));
     this.#syncTimer();
 
     if (origin === DoneOrigin.Button) {

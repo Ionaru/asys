@@ -13,7 +13,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import type { DateSpec, Importance, LocalDate, Quadrant } from '@asys/domain';
+import type { DateSpec, Importance, LocalDate } from '@asys/domain';
 
 import { Button, ButtonSize, ButtonVariant } from '../../atoms/button/button';
 import { FieldError } from '../../atoms/field-error/field-error';
@@ -21,7 +21,7 @@ import { IconName } from '../../atoms/icon/icon';
 import { Input, InputVariant } from '../../atoms/input/input';
 import { SingleLine } from '../../atoms/input/single-line';
 import { LabelNeed } from '../../atoms/label/label';
-import { QuadrantLabel } from '../../atoms/quadrant-label/quadrant-label';
+import { ImportanceLabel } from '../../atoms/importance-label/importance-label';
 import {
   SegmentedControl,
   SegmentedControlLayout,
@@ -51,7 +51,7 @@ export interface AreaChoice {
 
 /** The reason line once Importance and an Estimate are chosen: what Now would say. */
 export interface TriageReason {
-  readonly quadrant: Quadrant;
+  readonly importance: Importance;
   readonly text: string;
 }
 
@@ -70,7 +70,7 @@ let nextId = 0;
     EstimatePicker,
     FieldError,
     Input,
-    QuadrantLabel,
+    ImportanceLabel,
     SegmentedControl,
     SingleLine,
   ],

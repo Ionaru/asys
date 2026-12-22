@@ -178,7 +178,7 @@ describe('isStillHeld', () => {
 });
 
 describe('applyHolds with a Triage hold', () => {
-  it('sets Important and the Estimate on a Task in the Inbox, so the Inbox count drops', () => {
+  it('sets the Importance and the Estimate on a Task in the Inbox, so the Inbox count drops', () => {
     const synced = domainState([
       task({ id: 'A', title: 'A', importance: null, estimateMinutes: null }),
       task({ id: 'B', title: 'B', importance: null }),

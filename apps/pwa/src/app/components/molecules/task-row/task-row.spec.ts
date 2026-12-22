@@ -2,7 +2,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, RouterLink } from '@angular/router';
-import { Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
 import { TaskRow, TaskRowVariant } from './task-row';
 
@@ -14,7 +14,7 @@ import { TaskRow, TaskRowVariant } from './task-row';
       routerLink="/tasks/42"
       [reason]="reason()"
       [estimate]="estimate()"
-      [quadrant]="quadrant()"
+      [importance]="importance()"
       [overdue]="overdue()"
       [variant]="variant()"
       >Call Marit</a
@@ -26,7 +26,7 @@ class Host {
 
   readonly estimate = signal('25 min');
 
-  readonly quadrant = signal<Quadrant | undefined>(Quadrant.Do);
+  readonly importance = signal<Importance | undefined>(Importance.High);
 
   readonly overdue = signal(false);
 
@@ -44,8 +44,8 @@ const setup = async () => {
   // The children of the reason line, named by what they are, in document order.
   const reasonKinds = (): string[] =>
     Array.from(q('.asys-task-row__reason')?.children ?? [], (child) => {
-      if (child.tagName === 'ASYS-QUADRANT-LABEL') {
-        return 'chip';
+      if (child.tagName === 'ASYS-IMPORTANCE-LABEL') {
+        return 'label';
       }
 
       if (child.tagName === 'ASYS-STATUS-BADGE') {
@@ -91,63 +91,65 @@ describe('TaskRow', () => {
     expect(q('asys-status-badge')).toBeNull();
   });
 
-  it('puts a compact quadrant chip in the reason, and none in the side', async () => {
+  it('starts the reason with a compact Importance label, and puts none in the side', async () => {
     const { q } = await setup();
-    const chip = q('.asys-task-row__reason asys-quadrant-label');
+    const label = q('.asys-task-row__reason asys-importance-label');
 
-    expect(chip).not.toBeNull();
-    expect(chip?.classList.contains('asys-quadrant--compact')).toBe(true);
-    expect(chip?.classList.contains('asys-quadrant--do')).toBe(true);
-    expect(chip?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Quadrant: Do.');
-    expect(q('.asys-task-row__side asys-quadrant-label')).toBeNull();
-    expect(q('.asys-task-row__side .asys-quadrant')).toBeNull();
-    expect(q('asys-quadrant-label')).toBe(chip);
-  });
-
-  it('follows the quadrant input', async () => {
-    const { fixture, host, q } = await setup();
-
-    host.quadrant.set(Quadrant.Plan);
-    await fixture.whenStable();
-
-    const chip = q('.asys-task-row__reason asys-quadrant-label');
-
-    expect(chip?.classList.contains('asys-quadrant--plan')).toBe(true);
-    expect(chip?.classList.contains('asys-quadrant--do')).toBe(false);
-    expect(chip?.classList.contains('asys-quadrant--compact')).toBe(true);
-    expect(chip?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Quadrant: Plan.');
-  });
-
-  it('shows the quadrant chip only when a quadrant is set', async () => {
-    const { fixture, host, q } = await setup();
-
-    expect(q('asys-quadrant-label')).not.toBeNull();
-
-    host.quadrant.set(undefined);
-    await fixture.whenStable();
-
-    expect(q('asys-quadrant-label')).toBeNull();
-    expect(q('.asys-quadrant')).toBeNull();
-
-    host.quadrant.set(Quadrant.Delegate);
-    await fixture.whenStable();
-
-    expect(
-      q('.asys-task-row__reason asys-quadrant-label')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe('Quadrant: Delegate.');
+    expect(label).not.toBeNull();
+    expect(q('.asys-task-row__reason')?.firstElementChild).toBe(label);
+    expect(label?.classList.contains('asys-importance--compact')).toBe(true);
+    expect(label?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Importance: High.');
+    expect(q('.asys-task-row__side asys-importance-label')).toBeNull();
+    expect(q('.asys-task-row__side .asys-importance')).toBeNull();
+    expect(q('asys-importance-label')).toBe(label);
   });
 
   it.each([
-    { quadrant: Quadrant.Do, overdue: true, kinds: ['chip', 'badge', 'text'] },
-    { quadrant: Quadrant.Do, overdue: false, kinds: ['chip', 'text'] },
-    { quadrant: undefined, overdue: true, kinds: ['badge', 'text'] },
-    { quadrant: undefined, overdue: false, kinds: ['text'] },
+    [Importance.High, 'Importance: High.'],
+    [Importance.Normal, 'Importance: Normal.'],
+    [Importance.Low, 'Importance: Low.'],
+  ])('follows the importance input to %s', async (importance, words) => {
+    const { fixture, host, q } = await setup();
+
+    host.importance.set(importance);
+    await fixture.whenStable();
+
+    const label = q('.asys-task-row__reason asys-importance-label');
+
+    expect(label?.classList.contains('asys-importance--compact')).toBe(true);
+    expect(label?.textContent?.replace(/\s+/g, ' ').trim()).toBe(words);
+  });
+
+  it('shows the Importance label only when a level is set', async () => {
+    const { fixture, host, q } = await setup();
+
+    expect(q('asys-importance-label')).not.toBeNull();
+
+    host.importance.set(undefined);
+    await fixture.whenStable();
+
+    expect(q('asys-importance-label')).toBeNull();
+    expect(q('.asys-importance')).toBeNull();
+
+    host.importance.set(Importance.Low);
+    await fixture.whenStable();
+
+    expect(
+      q('.asys-task-row__reason asys-importance-label')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('Importance: Low.');
+  });
+
+  it.each([
+    { importance: Importance.High, overdue: true, kinds: ['label', 'badge', 'text'] },
+    { importance: Importance.High, overdue: false, kinds: ['label', 'text'] },
+    { importance: undefined, overdue: true, kinds: ['badge', 'text'] },
+    { importance: undefined, overdue: false, kinds: ['text'] },
   ])(
-    'orders the reason as $kinds for quadrant $quadrant and overdue $overdue',
-    async ({ quadrant, overdue, kinds }) => {
+    'orders the reason as $kinds for Importance $importance and overdue $overdue',
+    async ({ importance, overdue, kinds }) => {
       const { fixture, host, reasonKinds } = await setup();
 
-      host.quadrant.set(quadrant);
+      host.importance.set(importance);
       host.overdue.set(overdue);
       await fixture.whenStable();
 
@@ -164,7 +166,7 @@ describe('TaskRow', () => {
     ]);
   });
 
-  it('holds only the Estimate in the side, whatever the quadrant and the badge', async () => {
+  it('holds only the Estimate in the side, whatever the Importance and the badge', async () => {
     const { fixture, host, q } = await setup();
     const sideClasses = (): string[] =>
       Array.from(q('.asys-task-row__side')?.children ?? [], (c) => c.className);
@@ -176,27 +178,27 @@ describe('TaskRow', () => {
 
     expect(sideClasses()).toEqual(['asys-num asys-task-row__estimate']);
 
-    host.quadrant.set(undefined);
+    host.importance.set(undefined);
     await fixture.whenStable();
 
     expect(sideClasses()).toEqual(['asys-num asys-task-row__estimate']);
     expect(q('.asys-task-row__side')?.textContent?.trim()).toBe('25 min');
   });
 
-  it('shows no quadrant chip for a Waiting row without a quadrant', async () => {
+  it('shows no Importance label for a Waiting row without a level', async () => {
     const { fixture, host, q, reasonKinds } = await setup();
 
     host.variant.set(TaskRowVariant.Waiting);
-    host.quadrant.set(undefined);
+    host.importance.set(undefined);
     await fixture.whenStable();
 
-    expect(q('asys-quadrant-label')).toBeNull();
+    expect(q('asys-importance-label')).toBeNull();
     expect(reasonKinds()).toEqual(['text']);
 
     host.overdue.set(true);
     await fixture.whenStable();
 
-    expect(q('asys-quadrant-label')).toBeNull();
+    expect(q('asys-importance-label')).toBeNull();
     expect(reasonKinds()).toEqual(['badge', 'text']);
   });
 

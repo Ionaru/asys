@@ -233,11 +233,11 @@ describe('UndoBar', () => {
       const { q, text, update, host } = await setup();
 
       await update(() => {
-        host.status.set('Triaged as Plan');
+        host.status.set('Triaged as High');
         host.statusIcon.set(IconName.Xmark);
       });
 
-      expect(text('.asys-undo__status')).toBe('Triaged as Plan');
+      expect(text('.asys-undo__status')).toBe('Triaged as High');
       expect(text('.asys-undo__title')).toBe('Pay the invoice');
       expect(q('asys-icon.asys-undo__check svg[data-icon="xmark"]')).not.toBeNull();
       expect(q('asys-icon.asys-undo__check svg[data-icon="check"]')).toBeNull();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Importance, Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
 import { type AreaChoice, TriageCard, type TriageDraft, type TriageReason } from './triage-card';
 
@@ -20,7 +20,7 @@ const EMPTY: TriageDraft = {
   due: null,
 };
 
-const PLAN: TriageReason = { quadrant: Quadrant.Plan, text: 'Important, no deadline: plan it.' };
+const REASON: TriageReason = { importance: Importance.High, text: 'No Due · important' };
 
 @Component({
   imports: [TriageCard],
@@ -304,16 +304,33 @@ describe('TriageCard', () => {
   });
 
   describe('the choices', () => {
-    it('writes Importance into the draft', async () => {
-      const { host, segment, press } = await setup();
+    it('offers Low, Normal and High in that order, none pressed for an untriaged Task', async () => {
+      const { all } = await setup();
+      const segments = all('asys-segmented-control .asys-segment');
 
-      await press(segment('Important'));
+      expect(segments.map((b) => squash(b.textContent))).toEqual(['Low', 'Normal', 'High']);
+      expect(segments.map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+        'false',
+      ]);
+    });
 
-      expect(host.draft()).toEqual({ ...EMPTY, importance: Importance.Normal });
+    it.each([
+      ['High', Importance.High],
+      ['Normal', Importance.Normal],
+      ['Low', Importance.Low],
+    ])('writes %s into the draft with one tap, and presses that one alone', async (word, level) => {
+      const { host, all, segment, press } = await setup();
 
-      await press(segment('Not important'));
+      await press(segment(word));
 
-      expect(host.draft().importance).toBe(Importance.Low);
+      expect(host.draft()).toEqual({ ...EMPTY, importance: level });
+      expect(
+        all('asys-segmented-control .asys-segment[aria-pressed="true"]').map((b) =>
+          squash(b.textContent),
+        ),
+      ).toEqual([word]);
     });
 
     it('shows Importance and Estimate legends, and the Estimate as a ruler', async () => {
@@ -496,29 +513,33 @@ describe('TriageCard', () => {
       expect(hint()?.firstChild).not.toBe(before);
     });
 
-    it('replaces the hint with the strong quadrant label and the reason', async () => {
+    it.each([
+      ['High', Importance.High],
+      ['Normal', Importance.Normal],
+      ['Low', Importance.Low],
+    ])('replaces the hint with the strong %s label and the reason', async (word, level) => {
       const { host, q, hint, settle } = await setup({
         ...EMPTY,
-        importance: Importance.Normal,
+        importance: level,
         estimateMinutes: 25,
       });
 
-      host.reason.set(PLAN);
+      host.reason.set({ importance: level, text: REASON.text });
       await settle();
 
       const line = q('p.asys-triage__reason');
-      const label = line?.querySelector('asys-quadrant-label');
+      const label = line?.querySelector('asys-importance-label');
 
       expect(hint()).toBeNull();
-      expect(label?.classList.contains('asys-quadrant--strong')).toBe(true);
-      expect(label?.classList.contains('asys-quadrant--plan')).toBe(true);
-      expect(squash(line?.textContent)).toContain('Important, no deadline: plan it.');
+      expect(label?.classList.contains('asys-importance--strong')).toBe(true);
+      expect(squash(label?.textContent)).toBe(`Importance: ${word}`);
+      expect(squash(line?.textContent)).toContain(REASON.text);
     });
 
     it('goes back to the hint when the reason goes', async () => {
       const { host, q, hint, settle } = await setup();
 
-      host.reason.set(PLAN);
+      host.reason.set(REASON);
       await settle();
       host.reason.set(null);
       await settle();

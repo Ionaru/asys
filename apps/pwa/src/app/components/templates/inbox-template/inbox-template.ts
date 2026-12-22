@@ -35,7 +35,6 @@ import {
   type TriageDraft,
   type TriageReason,
 } from '../../organisms/triage-card/triage-card';
-import { quadrantWord } from '../../support/quadrant-word';
 
 /** One open Review item as the Inbox lists it, with its copy already written. */
 export interface InboxReview {
@@ -204,12 +203,6 @@ export class InboxTemplate {
     const card = this.card();
 
     return card === null ? [] : [card];
-  });
-
-  protected readonly triageLabel = computed(() => {
-    const reason = this.reason();
-
-    return reason === null ? 'Triage' : `Triage as ${quadrantWord(reason.quadrant)}`;
   });
 
   protected readonly dismissActions = [{ label: 'Dismiss', kind: ReviewItemActionKind.Secondary }];

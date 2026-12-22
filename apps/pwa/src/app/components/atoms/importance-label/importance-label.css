@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-.asys-quadrant {
+.asys-importance {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -11,25 +11,25 @@
   font-weight: 400;
 }
 
-.asys-quadrant__glyph {
+.asys-importance__glyph {
   flex: none;
   width: 1.25em;
   height: 1em;
   fill: currentColor;
 }
 
-.asys-quadrant--strong {
+.asys-importance--strong {
   color: var(--ink);
   font-weight: 600;
 }
 
-.asys-quadrant--compact {
+.asys-importance--compact {
   gap: 0;
   vertical-align: -0.1875em;
 }
 
 @media (forced-colors: active) {
-  .asys-quadrant__glyph {
+  .asys-importance__glyph {
     forced-color-adjust: none;
     fill: CanvasText;
   }

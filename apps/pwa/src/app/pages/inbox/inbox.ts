@@ -47,7 +47,7 @@ import {
   InboxTemplate,
 } from '../../components/templates/inbox-template/inbox-template';
 import type { AreaChoice, TriageReason } from '../../components/organisms/triage-card/triage-card';
-import { quadrantWord } from '../../components/support/quadrant-word';
+import { importanceWord } from '../../components/support/importance-word';
 import { reviewCopy } from './review-copy';
 import { triageCommand } from './triage-command';
 
@@ -286,7 +286,7 @@ export class Inbox {
 
     return explanation._tag === TaskExplanationTag.Available ||
       explanation._tag === TaskExplanationTag.Waiting
-      ? { quadrant: explanation.reason.quadrant, text: explanation.reasonText }
+      ? { importance: explanation.reason.importance, text: explanation.reasonText }
       : null;
   });
 
@@ -346,7 +346,7 @@ export class Inbox {
     this.#undoWindow.triage(
       { ...task, title: command.title ?? task.title },
       command,
-      quadrantWord(reason.quadrant),
+      importanceWord(reason.importance),
     );
     this.#handled(task.id);
   }

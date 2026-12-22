@@ -2,7 +2,7 @@
 import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Quadrant } from '@asys/domain';
+import { Importance } from '@asys/domain';
 
 import { LogProgressForm } from '../../organisms/log-progress-form/log-progress-form';
 import { SwipeActions } from '../../organisms/swipe-actions/swipe-actions';
@@ -27,7 +27,7 @@ const card = (overrides: Partial<NowCard> = {}): NowCard => ({
   id: 'c1',
   title: 'Write report',
   reason: 'Important and due soon',
-  quadrant: Quadrant.Do,
+  importance: Importance.High,
   overdue: false,
   dueFact: null,
   estimate: '45 min',
@@ -44,7 +44,7 @@ const row = (id: string, overrides: Partial<NowRow> = {}): NowRow => ({
   id,
   title: `Task ${id}`,
   reason: `Reason ${id}`,
-  quadrant: Quadrant.Plan,
+  importance: Importance.Normal,
   overdue: false,
   estimate: '15 min',
   morph: false,
@@ -191,6 +191,31 @@ describe('NowTemplate', () => {
     await update('card', card({ formEstimate: null }));
 
     expect(host.querySelector('asys-log-progress-form')).toBeNull();
+  });
+
+  it('B3 shows the level of the card and of each row as given, and none on a Waiting row', async () => {
+    const { fixture, host, items } = await setup({
+      card: card({ importance: Importance.High }),
+      rows: [
+        row('r1', { importance: Importance.Normal }),
+        row('r2', { importance: Importance.Low }),
+      ],
+      waiting: [waitingRow('w1')],
+      waitingSummary: 'Next Available tomorrow',
+    });
+    const label = (root: ParentNode): string | undefined =>
+      root.querySelector('.asys-importance')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    expect(label(must(host.querySelector('asys-top-pick')))).toBe('Importance: High');
+    expect(items().map((li) => label(li))).toEqual(['Importance: Normal.', 'Importance: Low.']);
+
+    must(host.querySelector<HTMLButtonElement>('button.asys-section-header')).click();
+    await fixture.whenStable();
+
+    const waiting = must(host.querySelector('ul.now__list--waiting'));
+
+    expect(waiting.textContent).toContain('Waiting w1');
+    expect(waiting.querySelector('.asys-importance')).toBeNull();
   });
 
   it('B4 marks the top pick inert and leaving only while leaving', async () => {

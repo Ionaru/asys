@@ -382,15 +382,29 @@ describe('SegmentedControl', () => {
       return { fixture, host: fixture.componentInstance, root, options, error };
     };
 
-    it('lists Important first and writes a click into the form model', async () => {
+    it('lists Low, Normal and High in that order, none pressed without a value', async () => {
+      const { options } = await setupForm();
+
+      expect(options().map((b) => b.textContent?.trim())).toEqual(['Low', 'Normal', 'High']);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'false',
+        'false',
+      ]);
+    });
+
+    it.each([
+      [Importance.Low, 0, ['true', 'false', 'false']],
+      [Importance.Normal, 1, ['false', 'true', 'false']],
+      [Importance.High, 2, ['false', 'false', 'true']],
+    ])('writes a click on %s into the form model', async (level, index, pressed) => {
       const { fixture, host, options } = await setupForm();
 
-      expect(options().map((b) => b.textContent?.trim())).toEqual(['Important', 'Not important']);
-
-      options()[1].click();
+      options()[index].click();
       await fixture.whenStable();
 
-      expect(host.model().importance).toBe(Importance.Low);
+      expect(host.model().importance).toBe(level);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual(pressed);
     });
 
     it('shows a value set on the model', async () => {
@@ -399,7 +413,11 @@ describe('SegmentedControl', () => {
       host.model.set({ importance: Importance.Normal });
       await fixture.whenStable();
 
-      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      expect(options().map((b) => b.getAttribute('aria-pressed'))).toEqual([
+        'false',
+        'true',
+        'false',
+      ]);
     });
 
     it('shows the null validation error only after touch', async () => {

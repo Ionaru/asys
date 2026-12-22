@@ -1489,7 +1489,7 @@ describe('UndoWindow', () => {
     it('holds the command with its key, shows the status, label and announcement, and ticks', () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
 
       expect(hold).toHaveBeenCalledTimes(1);
       expect(hold.mock.calls[0]?.[0]).toBe(command);
@@ -1498,24 +1498,40 @@ describe('UndoWindow', () => {
         taskId: 'a',
         title: 'Pay the invoice',
         kind: UndoKind.Triage,
-        status: 'Triaged as Plan',
+        status: 'Triaged as High',
         undoLabel: 'Undo Triage: Pay the invoice',
         origin: 'button',
         remainingMs: 5_000,
         windowKey: 'key-1',
       });
       expect(undoWindow.notice()).toEqual({
-        text: '“Pay the invoice” is triaged as Plan. Undo is available for 5 seconds.',
+        text: '“Pay the invoice” is triaged as High. Undo is available for 5 seconds.',
         seq: 1,
       });
       expect(tick).toHaveBeenCalledTimes(1);
       expect(send).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [Importance.High, 'High'],
+      [Importance.Normal, 'Normal'],
+      [Importance.Low, 'Low'],
+    ])('names the level of a Triage with %s in the status and the announcement', (level, word) => {
+      const command: TriageTask = { ...triageCommand('a'), importance: level };
+
+      undoWindow.triage(A, command, word);
+
+      expect(hold.mock.calls[0]?.[0]).toBe(command);
+      expect(undoWindow.pending()?.status).toBe(`Triaged as ${word}`);
+      expect(undoWindow.notice()?.text).toBe(
+        `“Pay the invoice” is triaged as ${word}. Undo is available for 5 seconds.`,
+      );
+    });
+
     it('sends the command with its key when the window ends', async () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
       await advance(4_999);
 
       expect(send).not.toHaveBeenCalled();
@@ -1529,17 +1545,17 @@ describe('UndoWindow', () => {
     });
 
     it('is ignored while a Triage of the Task is already held', () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
-      undoWindow.triage(A, triageCommand('a'), 'Do');
+      undoWindow.triage(A, triageCommand('a'), 'High');
+      undoWindow.triage(A, triageCommand('a'), 'Low');
 
       expect(hold).toHaveBeenCalledTimes(1);
-      expect(undoWindow.pending()?.status).toBe('Triaged as Plan');
+      expect(undoWindow.pending()?.status).toBe('Triaged as High');
     });
 
     it('is sent at once when a Done of the same Task follows, which is then held', () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
       undoWindow.complete(A, DoneOrigin.Button);
 
       expect(send).toHaveBeenCalledTimes(1);
@@ -1551,7 +1567,7 @@ describe('UndoWindow', () => {
     it('is sent at once when a Drop of the same Task follows, which is then held', () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
       undoWindow.drop(A);
 
       expect(send).toHaveBeenCalledTimes(1);
@@ -1560,7 +1576,7 @@ describe('UndoWindow', () => {
     });
 
     it('undo releases the key and reports the kind, and nothing is sent', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       undoWindow.undo();
 
       expect(release).toHaveBeenCalledWith('key-1');
@@ -1575,7 +1591,7 @@ describe('UndoWindow', () => {
     it('says the Task is not triaged when the send fails, and retries the same command with the same word', async () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
       await advance(UNDO_WINDOW_MS);
       await resolveSend(0, FAILED);
 
@@ -1599,13 +1615,13 @@ describe('UndoWindow', () => {
       expect(hold.mock.calls[1]?.[1]).toBe('key-1');
       expect(undoWindow.pending()).toMatchObject({
         kind: UndoKind.Triage,
-        status: 'Triaged as Plan',
+        status: 'Triaged as High',
         undoLabel: 'Undo Triage: Pay the invoice',
       });
     });
 
     it('shows the Review-item sentence alone when it was closed elsewhere', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       await advance(UNDO_WINDOW_MS);
       await resolveSend(0, NOT_APPLICABLE);
 
@@ -1616,7 +1632,7 @@ describe('UndoWindow', () => {
 
     it('sends an earlier Done at once when it is held, and is sent at once when a Done follows', async () => {
       undoWindow.complete(B, DoneOrigin.Button);
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
 
       expect(send).toHaveBeenCalledTimes(1);
       expect(send.mock.calls[0]?.[0]).toStrictEqual(completeCommand('b'));
@@ -1629,7 +1645,7 @@ describe('UndoWindow', () => {
     });
 
     it('goes out at once with keepalive when the page is hidden', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       setVisibility('hidden');
       document.dispatchEvent(new Event('visibilitychange'));
       await advance(0);
@@ -1685,7 +1701,7 @@ describe('UndoWindow', () => {
     it('sends a held Triage of that Task now, closes its window and resolves once its outcome is handled', async () => {
       const command = triageCommand('a');
 
-      undoWindow.triage(A, command, 'Plan');
+      undoWindow.triage(A, command, 'High');
 
       const asked = ask('a');
 
@@ -1705,7 +1721,7 @@ describe('UndoWindow', () => {
     });
 
     it('resolves after the failure of that Triage is shown', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
 
       const asked = ask('a');
 
@@ -1717,7 +1733,7 @@ describe('UndoWindow', () => {
     });
 
     it('resolves after a send of a Triage of that Task that is already in flight', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       await advance(UNDO_WINDOW_MS);
 
       const asked = ask('a');
@@ -1731,7 +1747,7 @@ describe('UndoWindow', () => {
     });
 
     it('resolves after a keepalive send of a Triage of that Task that is already in flight', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       setVisibility('hidden');
       document.dispatchEvent(new Event('visibilitychange'));
 
@@ -1755,7 +1771,7 @@ describe('UndoWindow', () => {
     });
 
     it('resolves at once and keeps the window when the held Triage is of another Task', async () => {
-      undoWindow.triage(B, triageCommand('b'), 'Plan');
+      undoWindow.triage(B, triageCommand('b'), 'High');
 
       const asked = ask('a');
 
@@ -1792,7 +1808,7 @@ describe('UndoWindow', () => {
     });
 
     it('does not wait for the send of the command that asks', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       await advance(UNDO_WINDOW_MS);
 
       const asked = ask('a', 'key-1');
@@ -1803,7 +1819,7 @@ describe('UndoWindow', () => {
     });
 
     it('lets a Done that followed the held Triage wait for it, and a flush wait for both', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       undoWindow.complete(A, DoneOrigin.Button);
       await advance(UNDO_WINDOW_MS);
 
@@ -1831,16 +1847,16 @@ describe('UndoWindow', () => {
       const first = triageCommand('a');
       const second: TriageTask = { ...triageCommand('a'), importance: Importance.Low };
 
-      undoWindow.triage(A, first, 'Plan');
+      undoWindow.triage(A, first, 'High');
       await advance(3_000);
-      undoWindow.triage(A, second, 'Do');
+      undoWindow.triage(A, second, 'Low');
 
       expect(release).toHaveBeenCalledExactlyOnceWith('key-1');
       expect(hold).toHaveBeenCalledTimes(2);
       expect(hold.mock.calls[1]?.[0]).toBe(second);
       expect(hold.mock.calls[1]?.[1]).toBe('key-2');
       expect(undoWindow.pending()).toMatchObject({
-        status: 'Triaged as Do',
+        status: 'Triaged as Low',
         remainingMs: UNDO_WINDOW_MS,
         windowKey: 'key-2',
       });
@@ -1854,9 +1870,9 @@ describe('UndoWindow', () => {
     });
 
     it('ignores an equal one, which keeps the first window running', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       await advance(3_000);
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
 
       expect(release).not.toHaveBeenCalled();
       expect(hold).toHaveBeenCalledTimes(1);
@@ -1873,7 +1889,7 @@ describe('UndoWindow', () => {
     };
 
     it('waits until the earlier send of that Task has been handled', async () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       undoWindow.complete(A, DoneOrigin.Button);
       hide();
       await advance(0);
@@ -1888,7 +1904,7 @@ describe('UndoWindow', () => {
     });
 
     it('goes at once when the send in flight is of another Task', async () => {
-      undoWindow.triage(B, triageCommand('b'), 'Plan');
+      undoWindow.triage(B, triageCommand('b'), 'High');
       undoWindow.complete(A, DoneOrigin.Button);
       hide();
 
@@ -1903,7 +1919,7 @@ describe('UndoWindow', () => {
         open = resolve;
       });
 
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       undoWindow.complete(A, DoneOrigin.Button, after);
       await advance(UNDO_WINDOW_MS);
       hide();
@@ -1931,7 +1947,7 @@ describe('UndoWindow', () => {
     });
 
     it('goes at once on destroy, without waiting for the earlier send', () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
       undoWindow.complete(A, DoneOrigin.Button);
       TestBed.resetTestingModule();
 
@@ -1943,7 +1959,7 @@ describe('UndoWindow', () => {
 
   describe('windowKey', () => {
     it('is the key of each hold, so a Done that follows a Triage of the same Task has another one', () => {
-      undoWindow.triage(A, triageCommand('a'), 'Plan');
+      undoWindow.triage(A, triageCommand('a'), 'High');
 
       expect(undoWindow.pending()?.windowKey).toBe('key-1');
 
