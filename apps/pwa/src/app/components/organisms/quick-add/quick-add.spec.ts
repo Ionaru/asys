@@ -72,7 +72,7 @@ describe('QuickAdd', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders a form with a labelled field, the hint and Add and Close buttons', async () => {
+  it('renders a form with a labelled field, no hint, and Add and Close buttons', async () => {
     const { q, input, button } = await setup();
 
     const label = q('label');
@@ -86,9 +86,7 @@ describe('QuickAdd', () => {
     expect(input().rows).toBe(1);
     expect(input().placeholder).toBe('Capture a Task');
     expect(input().getAttribute('autocomplete')).toBe('off');
-    expect(q('.asys-capture-field__hint')?.textContent?.trim()).toBe(
-      'Goes to the Inbox until Triage',
-    );
+    expect(q('.asys-capture-field__hint')).toBeNull();
     expect(button('Add')?.type).toBe('submit');
     expect(button('Close')?.type).toBe('button');
   });
@@ -382,13 +380,14 @@ describe('QuickAdd', () => {
     expect(status?.textContent?.trim()).toBe('');
   });
 
-  it('shows the message in the status paragraph and clears it again', async () => {
+  it('announces the message in a visually hidden status paragraph and clears it again', async () => {
     const { host, fixture, q } = await setup();
 
     host.message.set('Could not add the Task');
     await fixture.whenStable();
 
     expect(q('.asys-quickadd__status')?.textContent?.trim()).toBe('Could not add the Task');
+    expect(q('.asys-quickadd__status')?.classList.contains('asys-visually-hidden')).toBe(true);
 
     host.message.set(null);
     await fixture.whenStable();

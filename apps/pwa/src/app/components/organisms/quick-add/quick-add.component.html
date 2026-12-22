@@ -31,7 +31,7 @@
       </div>
     </div>
   }
-  <asys-capture-field [(value)]="value" hint="Goes to the Inbox until Triage">
+  <asys-capture-field [(value)]="value">
     <button
       asys-button
       type="button"
@@ -42,5 +42,6 @@
       Close
     </button>
   </asys-capture-field>
-  <p class="asys-quickadd__status" role="status">{{ message() }}</p>
+  <!-- For screen readers only: the flight and the Inbox count show a capture, and a failure shows its reason in its row. -->
+  <p class="asys-quickadd__status asys-visually-hidden" role="status">{{ message() }}</p>
 </form>
