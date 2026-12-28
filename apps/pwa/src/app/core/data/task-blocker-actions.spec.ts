@@ -53,10 +53,10 @@ const STATE: DomainState = {
   links: [link('l1', 'a', 'b')],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
 };
 
-const setup = () => {
+const setup = (state: DomainState = STATE) => {
   const taskId = signal('a');
   const busy = signal(false);
   const send = vi.fn<(command: Command, key: string) => Promise<CommandOutcome>>(
@@ -71,7 +71,7 @@ const setup = () => {
       { provide: Ids, useValue: { next: () => `id${++counter}` } },
       {
         provide: DataStore,
-        useValue: { state: signal(STATE), send, awaitingSync: signal(new Set<string>()) },
+        useValue: { state: signal(state), send, awaitingSync: signal(new Set<string>()) },
       },
     ],
   });
@@ -87,6 +87,15 @@ const setup = () => {
 };
 
 describe('TaskBlockerActions', () => {
+  it('does not name a blocker that is Done and still in the state, as a planned one is', () => {
+    const { actions } = setup({
+      ...STATE,
+      tasks: STATE.tasks.map((t) => (t.title === 'Bravo' ? { ...t, status: TaskStatus.Done } : t)),
+    });
+
+    expect(actions.blockedBy().map((row) => row.title)).toEqual(['A Task that is no longer open']);
+  });
+
   it('follows a Task id that changes over time', () => {
     const { actions, taskId } = setup();
 

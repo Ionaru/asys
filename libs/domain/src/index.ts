@@ -6,6 +6,7 @@ export * from './lib/area';
 export * from './lib/task';
 export * from './lib/settings';
 export * from './lib/picker';
+export * from './lib/day-plan';
 export * from './lib/review';
 export * from './lib/commands';
 export * from './lib/working-set';

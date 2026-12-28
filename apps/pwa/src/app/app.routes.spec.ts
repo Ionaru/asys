@@ -24,6 +24,7 @@ import { AreaEditor } from './pages/area-editor/area-editor';
 import { AreaEditorRoute } from './pages/area-editor/area-editor-route';
 import { TaskEditor } from './pages/task-editor/task-editor';
 import { TaskEditorRoute } from './pages/task-editor/task-editor-route';
+import { Today } from './pages/today/today';
 import { ShellLayout } from './layout/shell-layout';
 
 const NOW = Date.parse('2026-10-03T08:05:00Z') as Instant;
@@ -48,6 +49,9 @@ const setup = async () => {
           syncedAt: signal(null),
           now: signal(null),
           currentArea: signal(null),
+          dayPlan: signal(null),
+          planned: signal([]),
+          planSummary: signal(null),
           inboxCount: signal(0),
           awaitingSync: signal(new Set()),
           send: vi.fn(),
@@ -90,6 +94,16 @@ describe('routes', () => {
       await harness.navigateByUrl(url);
 
       expect(title.getTitle()).toBe(expected);
+    });
+  });
+
+  describe('Today', () => {
+    it('loads lazily, so what it drags with stays out of the initial bundle', async () => {
+      const shell = routes.find((route) => route.component === ShellLayout);
+      const today = shell?.children?.find((route) => route.path === 'today');
+
+      expect(today?.component).toBeUndefined();
+      expect(await today?.loadComponent?.()).toBe(Today);
     });
   });
 

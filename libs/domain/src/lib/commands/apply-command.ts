@@ -4,6 +4,7 @@ import type { Instant } from '../time';
 import { createArea, updateArea } from './area-commands';
 import { addBlocker, removeBlocker } from './blocker-commands';
 import { CommandTag, type Command, type DomainState, type TransitionResult } from './command';
+import { setDayPlan } from './day-plan-commands';
 import { resolveReviewItem } from './review-commands';
 import { setTimeZone, setUrgencyWindow } from './settings-commands';
 import {
@@ -47,6 +48,8 @@ export const applyCommand = (
       return setUrgencyWindow(state, command, now);
     case CommandTag.ResolveReviewItem:
       return resolveReviewItem(state, command, now);
+    case CommandTag.SetDayPlan:
+      return setDayPlan(state, command, now);
     default:
       throw new Error(`Unknown command tag: ${String((command as { _tag?: unknown })._tag)}`);
   }

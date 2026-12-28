@@ -85,6 +85,35 @@ const addBlocker = (
   blockerId,
 });
 
+/**
+ * 10:00 on TODAY in Amsterdam, the time zone of a new test owner. Close to the epoch, because
+ * the TestClock replays every timer of the database layer up to the time it is set to.
+ */
+const NOW = Date.parse('1970-01-01T09:00:00.000Z');
+
+const TODAY = '1970-01-01';
+
+const setDayPlan = (
+  taskIds: ReadonlyArray<string>,
+  minutes = 60,
+  date = TODAY,
+): Req<CommandTag.SetDayPlan> => ({
+  _tag: CommandTag.SetDayPlan,
+  idempotencyKey: randomUUID(),
+  date,
+  minutes,
+  taskIds,
+});
+
+const logProgress = (taskId: string, remainingMinutes: number): Req<CommandTag.LogProgress> => ({
+  _tag: CommandTag.LogProgress,
+  idempotencyKey: randomUUID(),
+  taskId,
+  remainingMinutes,
+});
+
+const planItem = (taskId: string, loggedMinutes = 0) => ({ taskId, loggedMinutes });
+
 const applied = (seq: number): CommandResult => ({ _tag: TransitionResultTag.Applied, seq });
 
 const byId = <A extends { readonly id: string }>(items: ReadonlyArray<A>): A[] =>
@@ -919,6 +948,214 @@ layer(appDatabase())('runCommand, every command once', (it) => {
   );
 });
 
+layer(appDatabase())('runCommand, the Day plan', (it) => {
+  /** A new owner with two captured Tasks, on TODAY. */
+  const twoTasks = Effect.gen(function* () {
+    yield* TestClock.setTime(NOW);
+    const o = yield* newOwner();
+    const a = capture();
+    const b = capture();
+    yield* runCommand(o, a);
+    yield* runCommand(o, b);
+    return { o, a: a.taskId, b: b.taskId };
+  });
+
+  it.effect('SetDayPlan logs a settings put that the snapshot holds', () =>
+    Effect.gen(function* () {
+      const { o, a, b } = yield* twoTasks;
+
+      const { before, result, entries, snapshot } = yield* runAndObserve(o, setDayPlan([b, a]));
+      yield* removeOwner(o);
+
+      const dayPlan = { date: TODAY, minutes: 60, items: [planItem(b), planItem(a)] };
+      assert.deepStrictEqual(result, applied(before + 1));
+      const entry = onlyEntry(entries);
+      assert.strictEqual(entry.entity, ChangeEntity.Settings);
+      assert.strictEqual(entry.op, ChangeOp.Put);
+      assert.deepStrictEqual(field(field(entry, 'after'), 'dayPlan'), dayPlan);
+      assert.deepStrictEqual(snapshot.settings, {
+        timeZone: 'Europe/Amsterdam',
+        urgencyWindowDays: 2,
+        dayPlan,
+      });
+    }),
+  );
+
+  it.effect('SetDayPlan without Tasks stores a plan without items, with or without a plan', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+      const o = yield* newOwner();
+
+      const first = yield* runAndObserve(o, setDayPlan([]));
+      const second = yield* runAndObserve(o, setDayPlan([], 90));
+      yield* removeOwner(o);
+
+      assert.deepStrictEqual(first.result, applied(1));
+      assert.deepStrictEqual(first.snapshot.settings.dayPlan, {
+        date: TODAY,
+        minutes: 60,
+        items: [],
+      });
+      assert.deepStrictEqual(second.result, applied(2));
+      assert.deepStrictEqual(second.snapshot.settings.dayPlan, {
+        date: TODAY,
+        minutes: 90,
+        items: [],
+      });
+    }),
+  );
+
+  it.effect('SetDayPlan keeps a Done Task of the stored plan that it leaves out or lists', () =>
+    Effect.gen(function* () {
+      const { o, a, b } = yield* twoTasks;
+      yield* runCommand(o, setDayPlan([a, b]));
+      yield* runCommand(o, complete(a));
+
+      const leftOut = yield* runAndObserve(o, setDayPlan([b], 90));
+      const listed = yield* runAndObserve(o, setDayPlan([b, a], 90));
+      yield* removeOwner(o);
+
+      assert.deepStrictEqual(leftOut.snapshot.settings.dayPlan?.items, [planItem(a), planItem(b)]);
+      assert.deepStrictEqual(listed.snapshot.settings.dayPlan?.items, [planItem(b), planItem(a)]);
+      assert.strictEqual(listed.snapshot.tasks.find((t) => t.id === a)?.status, TaskStatus.Done);
+    }),
+  );
+
+  it.effect('SetDayPlan leaves out the Task of another owner like an unknown one', () =>
+    Effect.gen(function* () {
+      const { o, a } = yield* twoTasks;
+      const other = yield* newOwner();
+      const foreign = capture();
+      yield* runCommand(other, foreign);
+
+      const { result, snapshot } = yield* runAndObserve(
+        o,
+        setDayPlan([foreign.taskId, a, randomUUID()]),
+      );
+      yield* removeOwner(o);
+      yield* removeOwner(other);
+
+      assert.strictEqual(result._tag, TransitionResultTag.Applied);
+      assert.deepStrictEqual(snapshot.settings.dayPlan?.items, [planItem(a)]);
+    }),
+  );
+
+  it.effect('SetDayPlan for a day that is over is Applied without a log entry', () =>
+    Effect.gen(function* () {
+      const { o, a } = yield* twoTasks;
+
+      const { before, result, entries, snapshot } = yield* runAndObserve(
+        o,
+        setDayPlan([a], 60, '1969-12-31'),
+      );
+      yield* removeOwner(o);
+
+      assert.deepStrictEqual(result, applied(before));
+      assert.deepStrictEqual(entries, []);
+      assert.strictEqual(snapshot.settings.dayPlan, null);
+    }),
+  );
+
+  it.effect('SetDayPlan with 0 minutes is rejected and writes nothing', () =>
+    Effect.gen(function* () {
+      const { o, a } = yield* twoTasks;
+
+      const reason = yield* failureOf(runCommand(o, setDayPlan([a], 0)));
+      const snapshot = yield* snapshotOf(o);
+      yield* removeOwner(o);
+
+      assert.strictEqual(reason, RejectedReason.InvalidDayPlan);
+      assert.strictEqual(snapshot.seq, 2);
+      assert.strictEqual(snapshot.settings.dayPlan, null);
+    }),
+  );
+
+  it.effect('TriageTask with addToDayPlan logs the Task, then the Day plan', () =>
+    Effect.gen(function* () {
+      const { o, a, b } = yield* twoTasks;
+      yield* runCommand(o, setDayPlan([b]));
+
+      const { before, result, entries, snapshot } = yield* runAndObserve(o, {
+        ...triage(a, Importance.Normal, 30),
+        addToDayPlan: TODAY,
+      });
+      yield* removeOwner(o);
+
+      assert.strictEqual(result._tag, TransitionResultTag.Applied);
+      assert.deepStrictEqual(
+        entries.map((entry) => [entry.seq, entry.entity]),
+        [
+          [before + 1, ChangeEntity.Task],
+          [before + 2, ChangeEntity.Settings],
+        ],
+      );
+      assert.deepStrictEqual(snapshot.settings.dayPlan?.items, [planItem(b), planItem(a)]);
+    }),
+  );
+
+  it.effect('CompleteTask keeps a blocker that joined the Day plan after it was made', () =>
+    Effect.gen(function* () {
+      const { o, a, b } = yield* twoTasks;
+      yield* runCommand(o, triage(a, Importance.Normal, 30));
+      yield* runCommand(o, triage(b, Importance.Normal, 60));
+      yield* runCommand(o, setDayPlan([a]));
+      yield* runCommand(o, addBlocker(randomUUID(), a, b));
+
+      const { entries, snapshot } = yield* runAndObserve(o, complete(b));
+      yield* removeOwner(o);
+
+      assert.deepStrictEqual(
+        entries.map((entry) => entry.entity),
+        [ChangeEntity.Settings, ChangeEntity.Task],
+      );
+      assert.deepStrictEqual(snapshot.settings.dayPlan?.items, [planItem(b), planItem(a)]);
+      assert.strictEqual(snapshot.tasks.find((t) => t.id === b)?.status, TaskStatus.Done);
+    }),
+  );
+
+  it.effect('CompleteTask leaves the Day plan of a day that is over as it was', () =>
+    Effect.gen(function* () {
+      const { o, a, b } = yield* twoTasks;
+      yield* runCommand(o, triage(a, Importance.Normal, 30));
+      yield* runCommand(o, triage(b, Importance.Normal, 60));
+      yield* runCommand(o, setDayPlan([a]));
+      yield* runCommand(o, addBlocker(randomUUID(), a, b));
+      yield* TestClock.adjust('1 day');
+
+      const { entries, snapshot } = yield* runAndObserve(o, complete(b));
+      yield* removeOwner(o);
+
+      assert.strictEqual(onlyEntry(entries).entity, ChangeEntity.Task);
+      assert.deepStrictEqual(snapshot.settings.dayPlan?.items, [planItem(a)]);
+    }),
+  );
+
+  it.effect('LogProgress on a planned Task logs the Task, then the Day plan', () =>
+    Effect.gen(function* () {
+      const { o, a } = yield* twoTasks;
+      yield* runCommand(o, triage(a, Importance.Normal, 60));
+      yield* runCommand(o, setDayPlan([a]));
+
+      const { before, result, entries, snapshot } = yield* runAndObserve(o, logProgress(a, 20));
+      const again = yield* runAndObserve(o, logProgress(a, 5));
+      const kept = yield* runAndObserve(o, setDayPlan([a], 90));
+      yield* removeOwner(o);
+
+      assert.strictEqual(result._tag, TransitionResultTag.Applied);
+      assert.deepStrictEqual(
+        entries.map((entry) => [entry.seq, entry.entity]),
+        [
+          [before + 1, ChangeEntity.Task],
+          [before + 2, ChangeEntity.Settings],
+        ],
+      );
+      assert.deepStrictEqual(snapshot.settings.dayPlan?.items, [planItem(a, 40)]);
+      assert.deepStrictEqual(again.snapshot.settings.dayPlan?.items, [planItem(a, 55)]);
+      assert.deepStrictEqual(kept.snapshot.settings.dayPlan?.items, [planItem(a, 55)]);
+    }),
+  );
+});
+
 layer(appDatabase())('runCommand, clock', (it) => {
   it.effect('stamps a captured task with the current time', () =>
     Effect.gen(function* () {
@@ -968,7 +1205,7 @@ layer(appDatabase())('mapUniqueViolation', (it) => {
         entity: ChangeEntity.Settings,
         entityId: null,
         op: ChangeOp.Put,
-        data: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+        data: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
       };
 
       const error = yield* Effect.flip(

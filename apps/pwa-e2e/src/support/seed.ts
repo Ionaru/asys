@@ -87,6 +87,8 @@ export const triageTask = async (
     notes?: string;
     availableFrom?: DateSpec | null;
     due?: DateSpec | null;
+    /** Today's date: the Task joins the Day plan of that date. */
+    addToDayPlan?: string;
   },
 ): Promise<void> => {
   await command(page, {
@@ -99,7 +101,20 @@ export const triageTask = async (
     ...(input.notes === undefined ? {} : { notes: input.notes }),
     ...(input.availableFrom === undefined ? {} : { availableFrom: input.availableFrom }),
     ...(input.due === undefined ? {} : { due: input.due }),
+    ...(input.addToDayPlan === undefined ? {} : { addToDayPlan: input.addToDayPlan }),
   });
+};
+
+/** Stores the whole Day plan. `date` must be the server's today in E2E_ZONE, or nothing is stored. */
+export const setDayPlan = async (
+  page: Page,
+  plan: { date: string; minutes: number; taskIds: readonly string[] },
+): Promise<void> => {
+  await command(page, { _tag: 'SetDayPlan', ...plan });
+};
+
+export const completeTask = async (page: Page, taskId: string): Promise<void> => {
+  await command(page, { _tag: 'CompleteTask', taskId });
 };
 
 export const editTask = async (page: Page, taskId: string, patch: TaskPatch): Promise<void> => {

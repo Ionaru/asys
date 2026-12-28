@@ -20,8 +20,10 @@ import { SyncNote } from '../../atoms/sync-note/sync-note';
 import { Text } from '../../atoms/text/text';
 import { AreaPickControl, type AreaChoice } from '../../molecules/area-pick/area-pick';
 import { LoadState } from '../../molecules/load-state/load-state';
+import { type SetAsideItem, SetAsideList } from '../../molecules/set-aside-list/set-aside-list';
 import { TaskRow, TaskRowVariant } from '../../molecules/task-row/task-row';
 import { CollapsibleSection } from '../../organisms/collapsible-section/collapsible-section';
+import { DayFinish } from '../../organisms/day-finish/day-finish';
 import { LogProgressForm } from '../../organisms/log-progress-form/log-progress-form';
 import { ScreenHeader } from '../../organisms/screen-header/screen-header';
 import { SwipeActions } from '../../organisms/swipe-actions/swipe-actions';
@@ -64,14 +66,13 @@ export interface NowRow {
   readonly formEstimate: number | null;
 }
 
-/** One Task in the Waiting section. */
-export interface NowWaitingRow {
-  readonly id: string;
-  readonly title: string;
-  readonly reason: string;
-  readonly estimate: string;
-  readonly overdue: boolean;
-  readonly morph: boolean;
+/** A finished Day plan, or a finished Area's part of it. */
+export interface NowFinish {
+  /** Names the Undo window of the Done that finished it, so a newer finish is drawn afresh. */
+  readonly key: string;
+  readonly heading: string;
+  readonly tally: string;
+  readonly celebrate: boolean;
 }
 
 /** What the header's Current Area control shows. */
@@ -108,7 +109,10 @@ export interface NowRowEnter {
   readonly taskId: string;
 }
 
-/** Lays out Now: the header, the top pick with its actions, the ranked list, Other Areas and Waiting. */
+/**
+ * Lays out Now: the header, the top pick with its actions, the ranked list, Other Areas, Waiting and the
+ * Tasks outside the Day plan, and the finish of the plan.
+ */
 @Component({
   selector: 'asys-now-template',
   imports: [
@@ -119,9 +123,11 @@ export interface NowRowEnter {
     LoadState,
     LogProgressForm,
     ScreenHeader,
+    SetAsideList,
     TaskRow,
     RouterLink,
     CollapsibleSection,
+    DayFinish,
     SwipeActions,
     SyncNote,
     TopPick,
@@ -146,6 +152,12 @@ export class NowTemplate {
   /** The status line under the heading. */
   readonly statusLine = input.required<string>();
 
+  /** What only a screen reader needs to hear, because the screen shows it. */
+  readonly announcement = input('');
+
+  /** The line under the status line that links to Today, or null when there is none. */
+  readonly planLine = input<string | null>(null);
+
   /** Whether the state has loaded. */
   readonly loaded = input.required<boolean>();
 
@@ -158,6 +170,15 @@ export class NowTemplate {
   /** Whether the card is leaving after a Done. */
   readonly leaving = input.required<boolean>();
 
+  /** The text where no card shows. */
+  readonly noCardText = input('Nothing to do right now.');
+
+  /** The finish of the whole Day plan, which takes the card's place, or null. */
+  readonly dayFinish = input<NowFinish | null>(null);
+
+  /** The finish of one Area's part of the Day plan, above the card, or null. */
+  readonly areaFinish = input<NowFinish | null>(null);
+
   /** How many Tasks wait for Triage. */
   readonly inboxTaskCount = input.required<number>();
 
@@ -168,13 +189,22 @@ export class NowTemplate {
   readonly otherAreas = input.required<readonly NowOtherArea[]>();
 
   /** The Tasks in the Waiting section. */
-  readonly waiting = input.required<readonly NowWaitingRow[]>();
+  readonly waiting = input.required<readonly SetAsideItem[]>();
 
   /** The one fact the closed Waiting section shows, or null. */
   readonly waitingSummary = input.required<string | null>();
 
   /** Whether the Waiting section is open. */
   readonly waitingExpanded = model(false);
+
+  /** The Tasks outside the Day plan. */
+  readonly outside = input<readonly SetAsideItem[]>([]);
+
+  /** The one fact the closed section of the Tasks outside the Day plan shows, or null. */
+  readonly outsideSummary = input<string | null>(null);
+
+  /** Whether that section is open. */
+  readonly outsideExpanded = model(false);
 
   /** Asks to load the state again. */
   readonly retry = output();

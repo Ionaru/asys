@@ -75,7 +75,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
   ...extra,
 });
 

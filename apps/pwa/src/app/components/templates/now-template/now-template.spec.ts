@@ -6,12 +6,12 @@ import { Importance } from '@asys/domain';
 
 import { LogProgressForm } from '../../organisms/log-progress-form/log-progress-form';
 import { SwipeActions } from '../../organisms/swipe-actions/swipe-actions';
+import type { SetAsideItem } from '../../molecules/set-aside-list/set-aside-list';
 import {
   type NowCard,
   type NowDone,
   type NowRow,
   type NowSwipeDone,
-  type NowWaitingRow,
   NowTemplate,
 } from './now-template';
 
@@ -53,7 +53,7 @@ const row = (id: string, overrides: Partial<NowRow> = {}): NowRow => ({
   ...overrides,
 });
 
-const waitingRow = (id: string): NowWaitingRow => ({
+const waitingRow = (id: string): SetAsideItem => ({
   id,
   title: `Waiting ${id}`,
   reason: `Waits ${id}`,
@@ -92,7 +92,7 @@ const setup = async (overrides: Record<string, unknown> = {}) => {
     await fixture.whenStable();
   };
   const items = (): HTMLLIElement[] => [
-    ...host.querySelectorAll<HTMLLIElement>('ul.now__list:not(.now__list--waiting) > li'),
+    ...host.querySelectorAll<HTMLLIElement>('ul.now__list > li'),
   ];
   const button = (root: ParentNode, name: string): HTMLButtonElement => {
     const found = [...root.querySelectorAll('button')].find(
@@ -211,7 +211,7 @@ describe('NowTemplate', () => {
     must(host.querySelector<HTMLButtonElement>('button.asys-section-header')).click();
     await fixture.whenStable();
 
-    const waiting = must(host.querySelector('ul.now__list--waiting'));
+    const waiting = must(host.querySelector('ul.asys-set-aside-list'));
 
     expect(waiting.textContent).toContain('Waiting w1');
     expect(waiting.querySelector('.asys-importance')).toBeNull();
@@ -402,14 +402,14 @@ describe('NowTemplate', () => {
     expect(header.querySelector('.asys-section-header__summary')?.textContent?.trim()).toBe(
       'Next: tomorrow',
     );
-    expect(host.querySelectorAll('ul.now__list--waiting > li')).toHaveLength(0);
+    expect(host.querySelectorAll('ul.asys-set-aside-list > li')).toHaveLength(0);
     expect(fixture.componentInstance.waitingExpanded()).toBe(false);
 
     must(header.querySelector<HTMLButtonElement>('button.asys-section-header')).click();
     await fixture.whenStable();
 
     expect(fixture.componentInstance.waitingExpanded()).toBe(true);
-    const links = [...host.querySelectorAll('ul.now__list--waiting > li a')];
+    const links = [...host.querySelectorAll('ul.asys-set-aside-list > li a')];
     expect(links.map((a) => a.textContent?.trim())).toEqual([
       expect.stringMatching(/^Waiting w1\b/),
       expect.stringMatching(/^Waiting w2\b/),
@@ -419,7 +419,7 @@ describe('NowTemplate', () => {
     fixture.componentInstance.waitingExpanded.set(false);
     await fixture.whenStable();
 
-    expect(host.querySelectorAll('ul.now__list--waiting > li')).toHaveLength(0);
+    expect(host.querySelectorAll('ul.asys-set-aside-list > li')).toHaveLength(0);
 
     await update('waiting', []);
 

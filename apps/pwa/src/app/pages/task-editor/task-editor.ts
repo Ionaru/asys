@@ -21,6 +21,8 @@ import {
   CommandTag,
   type DomainState,
   explainTask,
+  DayFinishTag,
+  dayFinishedBy,
   isBlocked,
   isOverdue,
   type Task,
@@ -30,12 +32,14 @@ import {
 
 import { CommandOutcomeTag } from '../../core/api/data-api';
 import { CommandAttempts } from '../../core/data/command-attempts';
-import { DataStore, SyncStatus, zoneOrUtc } from '../../core/data/data-store';
+import { DataStore, SyncStatus } from '../../core/data/data-store';
 import { DoneOrigin, UndoWindow } from '../../core/data/undo-window';
 import { estimateNowText, logProgressCommand } from '../../core/data/log-progress';
 import { outcomeMessage } from '../../core/data/outcome-message';
+import { withReadableZone, zoneOrUtc } from '../../core/data/readable-zone';
 import { Clock } from '../../core/platform/clock';
 import { observeBlockSize } from '../../core/platform/observe-block-size';
+import { pathOf } from '../../core/platform/url-path';
 import { TaskMorph } from '../../core/platform/task-morph';
 import { TaskEditorTemplate } from '../../components/templates/task-editor-template/task-editor-template';
 import { byAreaName } from '../../core/data/area-order';
@@ -447,7 +451,17 @@ export class TaskEditor {
       this.#undoWindow.requestFocus();
     }
 
-    this.#leave();
+    this.#leave(this.#finishesDay(task.id));
+  }
+
+  /** Whether the Done just held was the last of the Day plan, which Now celebrates. */
+  #finishesDay(taskId: string): boolean {
+    const state = this.dataStore.state();
+
+    return (
+      state !== null &&
+      dayFinishedBy(withReadableZone(state), this.#clock.now(), taskId)?._tag === DayFinishTag.Day
+    );
   }
 
   protected async logProgress(minutes: number): Promise<void> {
@@ -598,14 +612,20 @@ export class TaskEditor {
    * Leaves at most once. A navigateByUrl to Now that resolves false lets a later call try again; a
    * Location.back() gives no result, so after it the editor never tries again.
    */
-  #leave(): void {
+  #leave(toNow = false): void {
     if (this.#left) {
       return;
     }
 
     this.#left = true;
 
-    if ((this.#router.lastSuccessfulNavigation()?.previousNavigation ?? null) !== null) {
+    const previous = this.#router.lastSuccessfulNavigation()?.previousNavigation ?? null;
+    const cameFrom =
+      previous === null
+        ? null
+        : pathOf(this.#router.serializeUrl(previous.finalUrl ?? previous.extractedUrl));
+
+    if (cameFrom !== null && (!toNow || cameFrom === '/now')) {
       this.#location.back();
     } else {
       void this.#router.navigateByUrl('/now', { replaceUrl: true }).then((navigated) => {

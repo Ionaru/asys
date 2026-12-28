@@ -53,6 +53,9 @@ export class EstimatePicker extends FieldControl implements FormValueControl<num
 
   readonly layout = input<EstimateLayout>(EstimateLayout.Chips);
 
+  /** The minutes the picker offers. */
+  readonly choices = input<readonly number[]>(CHIP_MINUTES);
+
   /** Marks the legend as needed, or as needed and missed. */
   readonly need = input<LabelNeed>(LabelNeed.None);
 
@@ -62,11 +65,13 @@ export class EstimatePicker extends FieldControl implements FormValueControl<num
 
   protected readonly Size = ButtonSize;
 
-  protected readonly chips = CHIP_MINUTES.map((minutes) => {
-    const label = formatMinutes(minutes);
-    const [amount = label, unit = ''] = label.split(' ');
-    return { minutes, label, amount, unit };
-  });
+  protected readonly chips = computed(() =>
+    this.choices().map((minutes) => {
+      const label = formatMinutes(minutes);
+      const [amount = label, unit = ''] = label.split(' ');
+      return { minutes, label, amount, unit };
+    }),
+  );
 
   protected readonly legendId = `asys-estimate-${nextId}-legend`;
 
@@ -88,7 +93,7 @@ export class EstimatePicker extends FieldControl implements FormValueControl<num
 
   readonly #customValue = computed(() => {
     const value = this.value();
-    return value !== null && !CHIP_MINUTES.includes(value) ? value : null;
+    return value !== null && !this.choices().includes(value) ? value : null;
   });
 
   protected readonly otherShown = computed(() => this.#otherOpen() || this.#customValue() !== null);

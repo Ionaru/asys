@@ -270,7 +270,7 @@ describe('converging graphs', () => {
       tasks,
       links,
       [],
-      { timeZone: AMS, urgencyWindowDays: 2 },
+      { timeZone: AMS, urgencyWindowDays: 2, dayPlan: null },
       at('2026-10-14T08:00:00.000Z'),
     );
     const elapsed = performance.now() - started;

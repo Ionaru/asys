@@ -4,7 +4,7 @@ import type { Area, ActiveHours, Palette } from '../area';
 import type { ReviewItem } from '../review';
 import type { Settings } from '../settings';
 import type { BlockerLink, Importance, Privacy, Task, TaskStatus } from '../task';
-import type { DateSpec } from '../time';
+import type { DateSpec, LocalDate } from '../time';
 
 export enum CommandTag {
   CaptureTask = 'CaptureTask',
@@ -20,6 +20,7 @@ export enum CommandTag {
   SetTimeZone = 'SetTimeZone',
   SetUrgencyWindow = 'SetUrgencyWindow',
   ResolveReviewItem = 'ResolveReviewItem',
+  SetDayPlan = 'SetDayPlan',
 }
 
 export enum ChangeEntity {
@@ -65,9 +66,14 @@ export enum RejectedReason {
   InvalidPalette = 'invalid_palette',
   InvalidTimeZone = 'invalid_time_zone',
   InvalidUrgencyWindow = 'invalid_urgency_window',
+  InvalidDayPlan = 'invalid_day_plan',
 }
 
 export const MAX_MINUTES = 100_000;
+
+/** Whether a value is a whole number of minutes from 1 to `MAX_MINUTES`. */
+export const isMinutes = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_MINUTES;
 
 /**
  * Everything a transition may read. Every field is required: a caller may leave arrays the command
@@ -109,6 +115,8 @@ export interface TriageTask {
   readonly notes?: string;
   readonly availableFrom?: DateSpec | null;
   readonly due?: DateSpec | null;
+  /** Also puts the Task last in the Day plan of this date, when the stored plan has it. */
+  readonly addToDayPlan?: LocalDate;
   readonly expect?: Expectation;
 }
 
@@ -198,6 +206,15 @@ export interface ResolveReviewItem {
   readonly reviewItemId: string;
 }
 
+export interface SetDayPlan {
+  readonly _tag: CommandTag.SetDayPlan;
+  /** The day it is for, in the Current time zone. */
+  readonly date: LocalDate;
+  readonly minutes: number;
+  /** Every planned Task, in order. */
+  readonly taskIds: readonly string[];
+}
+
 export type Command =
   | CaptureTask
   | TriageTask
@@ -211,7 +228,8 @@ export type Command =
   | UpdateArea
   | SetTimeZone
   | SetUrgencyWindow
-  | ResolveReviewItem;
+  | ResolveReviewItem
+  | SetDayPlan;
 
 export type Change =
   | {

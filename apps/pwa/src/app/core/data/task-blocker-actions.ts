@@ -17,6 +17,7 @@ import {
   blocks,
   CommandTag,
   type Task,
+  TaskStatus,
 } from '@asys/domain';
 
 import { CommandOutcomeTag } from '../api/data-api';
@@ -111,8 +112,9 @@ export class TaskBlockerActions {
       .map((link) => ({
         linkId: link.id,
         title:
-          state.tasks.find((other) => other.id === link.blockerId)?.title ??
-          'A Task that is no longer open',
+          state.tasks.find(
+            (other) => other.id === link.blockerId && other.status !== TaskStatus.Done,
+          )?.title ?? 'A Task that is no longer open',
         busy: this.#attempts.busy(link.id),
       }));
   });

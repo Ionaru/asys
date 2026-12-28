@@ -3,6 +3,8 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
+  faArrowDown,
+  faArrowUp,
   faBan,
   faBarProgressHalf,
   faBullseye,
@@ -18,6 +20,7 @@ import {
   faEllipsis,
   faFolder,
   faForward,
+  faGripDotsVertical,
   faHourglassHalf,
   faInbox,
   faPlus,
@@ -58,6 +61,9 @@ export enum IconName {
   CloudArrowUp = 'cloud-arrow-up',
   ChevronLeft = 'chevron-left',
   Clock = 'clock',
+  GripDotsVertical = 'grip-dots-vertical',
+  ArrowUp = 'arrow-up',
+  ArrowDown = 'arrow-down',
 }
 
 /** Classic Regular, the design system's one style. */
@@ -85,6 +91,9 @@ export const REGULAR_ICONS: Readonly<Record<IconName, IconDefinition>> = {
   [IconName.CloudArrowUp]: faCloudArrowUp,
   [IconName.ChevronLeft]: faChevronLeft,
   [IconName.Clock]: faClock,
+  [IconName.GripDotsVertical]: faGripDotsVertical,
+  [IconName.ArrowUp]: faArrowUp,
+  [IconName.ArrowDown]: faArrowDown,
 };
 
 /** Classic Solid, only for the current tab in the bottom navigation. */

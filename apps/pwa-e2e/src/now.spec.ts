@@ -2,6 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { doneOnTopPick } from './support/now.ts';
 import { Importance, seedTask, snapshot } from './support/seed.ts';
 import { E2E_ZONE, addDays, localToday, skipNearMidnight } from './support/time.ts';
 
@@ -127,9 +128,6 @@ test('Done on the TopPick shows the next Task with no gap', async ({ page }) => 
 });
 
 const undoBar = (page: Page): Locator => page.locator('.asys-undo');
-
-const doneOnTopPick = (page: Page): Locator =>
-  page.locator('article.asys-top-pick').getByRole('button', { name: 'Done', exact: true });
 
 const titles = async (page: Page): Promise<string[]> =>
   (await snapshot(page)).tasks.map((task) => task.title);

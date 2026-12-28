@@ -1,0 +1,59 @@
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+@if (row().done) {
+  <span class="asys-plan-row__check"><asys-icon [name]="Icons.Check" [large]="true" /></span>
+} @else {
+  <button
+    #handle
+    cdkDragHandle
+    type="button"
+    class="asys-plan-row__grip"
+    [attr.aria-label]="'Move ' + row().title"
+    (keydown)="keydown($event)"
+  >
+    <asys-icon [name]="Icons.GripDotsVertical" [large]="true" />
+  </button>
+}
+<div class="asys-plan-row__main">
+  @if (row().done) {
+    <span class="asys-plan-row__title asys-plan-row__title--done" [attr.data-task-id]="row().id">
+      {{ row().title }} <span class="asys-visually-hidden">Done</span>
+    </span>
+  } @else {
+    <a
+      class="asys-plan-row__title asys-plan-row__link"
+      data-focus-title
+      [routerLink]="['/tasks', row().id]"
+      [attr.data-task-id]="row().id"
+      [attr.data-morph]="row().morph ? '' : null"
+      >{{ row().title }}</a
+    >
+  }
+  <span class="asys-plan-row__meta">
+    @if (row().area; as area) {
+      <span class="asys-plan-row__area"><asys-icon [name]="Icons.Folder" />{{ area }}</span>
+    }
+    <asys-importance-label
+      [importance]="row().importance"
+      [strong]="above() && row().importance === Levels.High"
+    />
+    @if (row().overdue) {
+      <asys-status-badge [status]="Statuses.Overdue" />
+    }
+    @if (row().note; as note) {
+      <span class="asys-plan-row__note">{{ note }}</span>
+    }
+  </span>
+</div>
+<span class="asys-num asys-plan-row__estimate">{{ row().estimate }}</span>
+@if (!row().done) {
+  <button
+    #moveButton
+    asys-button
+    type="button"
+    class="asys-plan-row__move"
+    [iconOnly]="true"
+    [icon]="above() ? Icons.ArrowDown : Icons.ArrowUp"
+    [attr.aria-label]="(above() ? 'Take off today: ' : 'Add to today: ') + row().title"
+    (click)="move.emit()"
+  ></button>
+}

@@ -59,7 +59,7 @@ The MVP is built in four slices, each usable on its own. Slice 1 was built in se
 
 **Domain rules**, moved here from Slice 1 and written test-first before the screens: Gap, Current voice, and how well an Estimate fits a Gap. Voice only is a new rule written here too.
 
-**Today**: a read-only timeline of the day's Activities and Gaps, with the Tasks and Check-ins Due today above it and the time Google was last read. Tapping a Gap opens Now for that Gap.
+**Today**: a read-only timeline of the day's Activities and Gaps, with the Tasks and Check-ins Due today above it and the time Google was last read. Tapping a Gap opens Now for that Gap. The screen already holds the Day plan (issue 60, built on 2026-12-25), whose time is set by hand; taking it from the day's Gaps is left open.
 
 **Gap-aware Now.** A Gap is time with no Activity or only Workable ones, so a Free, non-Workable Activity also ends a Gap. A Task fits when its Estimate is no longer than the Gap. While a non-Workable Activity is under way, Now shows it and previews the next Gap.
 
@@ -153,7 +153,7 @@ Alerts on arrival at a Place (native app only, since the web Geofencing API was 
 
 | Where | Terms |
 |---|---|
-| MVP | Task, Estimate, Notes, Area, Active hours, Current Area, Working day, Current time zone, Available from, Due, Overdue, Effective due, Latest start, Available, Blocked, Importance, Urgency, Urgency window, Open, Done, Undo, Dropped, Delegated, Check-in, Outcome, Take back, Person, Series, Occurrence, Fixed recurrence, Skipped (for Task Occurrences), Inbox, Triage, Review item, Picker, Now, Not here, Gap, Today, Voice (Silent, Out loud, Closed door), Current voice, Voice only, User, Sign-up link, Connection, Add-on (Google Calendar import, Web Push) |
+| MVP | Task, Estimate, Notes, Area, Active hours, Current Area, Day plan, Working day, Current time zone, Available from, Due, Overdue, Effective due, Latest start, Available, Blocked, Importance, Urgency, Urgency window, Open, Done, Undo, Dropped, Delegated, Check-in, Outcome, Take back, Person, Series, Occurrence, Fixed recurrence, Skipped (for Task Occurrences), Inbox, Triage, Review item, Picker, Now, Not here, Gap, Today, Voice (Silent, Out loud, Closed door), Current voice, Voice only, User, Sign-up link, Connection, Add-on (Google Calendar import, Web Push) |
 | MVP, cut down | Activity, Busy, Free, Workable, Cancelled and Invite (imported from Google only); Offset (the value type and resolver, without Anchors); Reminder (the Morning briefing only); Morning briefing (generic text only); Weekly review (a screen opened by a Task Series) |
 | Stage 1 | Anchor, Offset (applied to moving Anchors), Prep, Follow-up, Detach, Attach, Playbook, Role |
 | Stage 2 | Occasion, Upcoming, Past, Privacy (Visible, Private, Hidden), Anonymise (the manual action only) |
@@ -181,6 +181,7 @@ Alerts on arrival at a Place (native app only, since the web Geofencing API was 
 | S11 New client placement | 6, 7; the Check-in date in 5; the Silent train and hand-picked Closed door in 9 | Stage 2: 8. Stage 3: 1 to 4. Stage 4: the Out loud Office half of 9. Stage 5: the mirror half of 5. |
 | S12 Client intake | none | Stage 2: 3 (dates), 4, 5, 6. Stage 3: 1, 2, Google's update in 3, 7. Until then: both sessions made in Google and imported. |
 | S13 Calls on the drive home | 1 (with the drive imported as a Workable Activity), 2, 3 | Stage 6: 4. |
+| S14 Picking the day's Tasks | all, built ahead of Slice 2 (issue 60) | none |
 
 Criteria that hold only because a feature is missing (such as S8.4 and S6.7, where nothing is mirrored) are tagged with the stage that makes them a real check, not counted as covered.
 

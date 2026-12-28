@@ -87,6 +87,13 @@ const requests: readonly CommandRequest[] = [
   { _tag: CommandTag.SetTimeZone, idempotencyKey: key, timeZone: 'Europe/Amsterdam' },
   { _tag: CommandTag.SetUrgencyWindow, idempotencyKey: key, days: 3 },
   { _tag: CommandTag.ResolveReviewItem, idempotencyKey: key, reviewItemId: uuid(5) },
+  {
+    _tag: CommandTag.SetDayPlan,
+    idempotencyKey: key,
+    date: '2026-12-14',
+    minutes: 60,
+    taskIds: [uuid(1), uuid(4)],
+  },
 ];
 
 const triageEdits = {
@@ -105,7 +112,7 @@ const complete = requests[4];
 describe('CommandSchema', () => {
   const decode = Schema.decodeUnknownSync(CommandSchema);
 
-  it('covers all 13 commands in the fixtures', () => {
+  it('covers all 14 commands in the fixtures', () => {
     expect(requests.map((r) => r._tag).sort()).toStrictEqual(Object.values(CommandTag).sort());
   });
 
@@ -164,6 +171,67 @@ describe('CommandSchema', () => {
     const request = { ...requests[1], estimateMinutes: 2.5 };
 
     expect(decode(json(request))).toStrictEqual(request);
+  });
+
+  describe('TriageTask with addToDayPlan', () => {
+    const triage = requests[1] as Extract<CommandRequest, { _tag: CommandTag.TriageTask }>;
+
+    it('decodes the date', () => {
+      const request = { ...triage, addToDayPlan: '2026-12-14' };
+
+      expect(decode(json(request))).toStrictEqual(request);
+    });
+
+    it('decodes a TriageTask without it to one with no such key', () => {
+      expect('addToDayPlan' in decode(json(triage))).toBe(false);
+    });
+
+    it.each([
+      ['an impossible date', '2026-02-30'],
+      ['text that is not a date', 'today'],
+      ['null', null],
+      ['an explicit undefined', undefined],
+    ])('rejects %s', (_name, addToDayPlan) => {
+      expect(() => decode({ ...(json(triage) as object), addToDayPlan })).toThrow(
+        Schema.SchemaError,
+      );
+    });
+  });
+
+  describe('SetDayPlan', () => {
+    const setDayPlan = requests[13] as Extract<CommandRequest, { _tag: CommandTag.SetDayPlan }>;
+
+    it('decodes an empty list of Tasks', () => {
+      const request = { ...setDayPlan, taskIds: [] };
+
+      expect(decode(json(request))).toStrictEqual(request);
+    });
+
+    it.each([0, -1, 2.5, 100_001])(
+      'decodes %s minutes so the domain can reject them later',
+      (minutes) => {
+        const request = { ...setDayPlan, minutes };
+
+        expect(decode(json(request))).toStrictEqual(request);
+      },
+    );
+
+    it.each([
+      ['minutes that are not a number', { minutes: 'sixty' }],
+      ['infinite minutes', { minutes: Number.POSITIVE_INFINITY }],
+      ['an impossible date', { date: '2026-02-30' }],
+      ['text that is not a date', { date: 'today' }],
+    ])('rejects %s', (_name, extra) => {
+      expect(() => decode({ ...setDayPlan, ...extra })).toThrow(Schema.SchemaError);
+    });
+
+    it.each(['date', 'minutes', 'taskIds'])('rejects a command without %s', (field) => {
+      const request = Object.fromEntries(
+        Object.entries(setDayPlan).filter(([name]) => name !== field),
+      );
+
+      expect(() => decode(request)).toThrow(Schema.SchemaError);
+    });
   });
 
   describe('palette', () => {
@@ -257,9 +325,10 @@ describe('commandMeta', () => {
     CommandTag.LogProgress,
     CommandTag.CompleteTask,
     CommandTag.DropTask,
+    CommandTag.SetDayPlan,
   ];
 
-  it('has exactly the 13 command tags as keys', () => {
+  it('has exactly the 14 command tags as keys', () => {
     expect(Object.keys(commandMeta).sort()).toStrictEqual(Object.values(CommandTag).sort());
   });
 
@@ -325,6 +394,8 @@ const uuidFields: readonly (readonly [string, CommandRequest, string])[] = [
   ['CreateArea.areaId', at(8), 'areaId'],
   ['UpdateArea.areaId', at(9), 'areaId'],
   ['ResolveReviewItem.reviewItemId', at(12), 'reviewItemId'],
+  ['SetDayPlan.taskIds.0', at(13), 'taskIds.0'],
+  ['SetDayPlan.taskIds.1', at(13), 'taskIds.1'],
 ];
 
 const textFields: readonly (readonly [string, CommandRequest, string])[] = [

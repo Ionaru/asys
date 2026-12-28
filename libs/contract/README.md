@@ -6,7 +6,7 @@ The ASYS API contract: the [Effect Schema](https://effect.website) description o
 
 - `src/lib/primitives.ts`: ids (lowercase UUIDs), text (no NUL, no unpaired UTF-16 surrogate, both of which PostgreSQL rejects), local dates and times, `DateSpec` and instants.
 - `src/lib/entities.ts`: Task, BlockerLink, Area with its Active hours, Review item and Settings.
-- `src/lib/commands.ts`: the 13 slice 1 commands as one tagged union, each a domain `Command` plus its `idempotencyKey`, with `commandMeta` (which commands may be queued offline) and `toDomainCommand`.
+- `src/lib/commands.ts`: the 14 commands as one tagged union, each a domain `Command` plus its `idempotencyKey`, with `commandMeta` (which commands may be queued offline) and `toDomainCommand`.
 - `src/lib/results.ts`: `CommandResult` (`Applied` with the change-log `seq`, or `NotApplicable` with the Review item it created) and the payload of that Review item.
 - `src/lib/changes.ts`: change-log entries, the `since` response, the snapshot and `Meta` with `API_VERSION`.
 - `src/lib/errors.ts`: `CommandRejected`, `IdempotencyKeyReused` and `ChangesExpired`.

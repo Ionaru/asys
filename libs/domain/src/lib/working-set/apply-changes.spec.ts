@@ -5,7 +5,7 @@ import { aLink, anArea, aReviewItem, aState, aTask } from '../../test/builders';
 import { type Change, ChangeEntity, ChangeOp, type DomainState } from '../commands/command';
 import type { Area } from '../area';
 import type { ReviewItem } from '../review';
-import type { Settings } from '../settings';
+import type { DayPlan, Settings } from '../settings';
 import { type BlockerLink, type Task, TaskStatus } from '../task';
 import { applyChanges } from './apply-changes';
 
@@ -318,7 +318,7 @@ describe('applyChanges review item put', () => {
 
 describe('applyChanges settings put', () => {
   it('replaces the settings when a value differs', () => {
-    const next: Settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 5 };
+    const next: Settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 5, dayPlan: null };
     const state = aState({ tasks: [T1] });
 
     const result = applyChanges(state, [putSettings(next)]);
@@ -328,7 +328,7 @@ describe('applyChanges settings put', () => {
   });
 
   it('replaces the settings when only the time zone differs', () => {
-    const next: Settings = { timeZone: 'UTC', urgencyWindowDays: 2 };
+    const next: Settings = { timeZone: 'UTC', urgencyWindowDays: 2, dayPlan: null };
 
     expect(applyChanges(aState(), [putSettings(next)]).settings).toBe(next);
   });
@@ -384,10 +384,128 @@ describe('applyChanges in general', () => {
       putTask(T3),
       putArea(anArea({ id: 'A2' })),
       putReview(aReviewItem({ id: 'R1', resolvedAt: 3 })),
-      putSettings({ timeZone: 'UTC', urgencyWindowDays: 9 }),
+      putSettings({ timeZone: 'UTC', urgencyWindowDays: 9, dayPlan: null }),
     ]);
 
     expect(state).toEqual(before as DomainState);
     expect(result.tasks.map((task) => task.id)).toEqual(['T2', 'T3']);
+  });
+});
+
+const dayPlanOf = (taskIds: readonly string[], minutes = 60): DayPlan => ({
+  date: '2026-10-14',
+  minutes,
+  items: taskIds.map((taskId) => ({ taskId, loggedMinutes: 0 })),
+});
+
+const settingsWith = (dayPlan: DayPlan | null): Settings => ({
+  timeZone: 'Europe/Amsterdam',
+  urgencyWindowDays: 2,
+  dayPlan,
+});
+
+const doneTask = (id: string): Task => aTask({ id, status: TaskStatus.Done });
+
+describe('applyChanges task put with a Day plan', () => {
+  it('keeps a Done Task of the plan in place and removes its own links', () => {
+    const state = aState({
+      tasks: [T1, T2, T3],
+      links: [aLink('T2', 'T1', 'L1'), aLink('T1', 'T2', 'L2')],
+      settings: settingsWith(dayPlanOf(['T2'])),
+    });
+    const closed = doneTask('T2');
+
+    const result = applyChanges(state, [putTask(closed)]);
+
+    expect(result.tasks).toEqual([T1, closed, T3]);
+    expect(result.links).toEqual([aLink('T1', 'T2', 'L2')]);
+  });
+
+  it('adds a Done Task of the plan that is not in the set', () => {
+    const closed = doneTask('T2');
+    const state = aState({ tasks: [T1], settings: settingsWith(dayPlanOf(['T2'])) });
+
+    expect(applyChanges(state, [putTask(closed)]).tasks).toEqual([T1, closed]);
+  });
+
+  it('removes a Done Task that the plan does not have', () => {
+    const state = aState({ tasks: [T1, T2], settings: settingsWith(dayPlanOf(['T1'])) });
+
+    expect(applyChanges(state, [putTask(doneTask('T2'))]).tasks).toEqual([T1]);
+  });
+
+  it.each([TaskStatus.Dropped, TaskStatus.Skipped] as const)(
+    'removes a %s Task that the plan has',
+    (status) => {
+      const state = aState({ tasks: [T1, T2], settings: settingsWith(dayPlanOf(['T2'])) });
+
+      expect(applyChanges(state, [putTask(aTask({ id: 'T2', status }))]).tasks).toEqual([T1]);
+    },
+  );
+});
+
+describe('applyChanges settings put with a Day plan', () => {
+  const state = aState({
+    tasks: [T1, doneTask('T2'), doneTask('T3')],
+    settings: settingsWith(dayPlanOf(['T2', 'T3'])),
+  });
+
+  it('drops the closed Tasks that the new plan does not have', () => {
+    const result = applyChanges(state, [putSettings(settingsWith(dayPlanOf(['T3'])))]);
+
+    expect(result.tasks).toEqual([T1, doneTask('T3')]);
+    expect(result.settings.dayPlan).toEqual(dayPlanOf(['T3']));
+  });
+
+  it('drops every closed Task and keeps the live ones when the plan is gone', () => {
+    const delegated = aTask({ id: 'T4', status: TaskStatus.Delegated });
+
+    const result = applyChanges({ ...state, tasks: [...state.tasks, delegated] }, [
+      putSettings(settingsWith(null)),
+    ]);
+
+    expect(result.tasks).toEqual([T1, delegated]);
+    expect(result.settings.dayPlan).toBeNull();
+  });
+
+  it('keeps the Done Tasks of the plan when only another Setting differs', () => {
+    const next: Settings = { ...state.settings, timeZone: 'UTC' };
+
+    const result = applyChanges(state, [putSettings(next)]);
+
+    expect(result.settings).toEqual(next);
+    expect(result.tasks).toEqual(state.tasks);
+  });
+
+  it.each<[string, DayPlan | null]>([
+    ['the minutes differ', dayPlanOf(['T2', 'T3'], 90)],
+    ['the order of the items differs', dayPlanOf(['T3', 'T2'])],
+    ['the date differs', { ...dayPlanOf(['T2', 'T3']), date: '2026-10-15' }],
+    [
+      'the logged minutes of an item differ',
+      {
+        ...dayPlanOf([]),
+        items: [
+          { taskId: 'T2', loggedMinutes: 5 },
+          { taskId: 'T3', loggedMinutes: 0 },
+        ],
+      },
+    ],
+  ])('applies Settings that differ only in that %s', (_name, dayPlan) => {
+    const next = settingsWith(dayPlan);
+
+    expect(applyChanges(state, [putSettings(next)]).settings).toEqual(next);
+  });
+
+  it('applies a first Day plan', () => {
+    const next = settingsWith(dayPlanOf(['T1']));
+
+    expect(applyChanges(aState({ tasks: [T1] }), [putSettings(next)]).settings).toEqual(next);
+  });
+
+  it('returns the same state for an equal plan in another object', () => {
+    const equal = structuredClone(state.settings);
+
+    expect(applyChanges(state, [putSettings(equal)])).toBe(state);
   });
 });

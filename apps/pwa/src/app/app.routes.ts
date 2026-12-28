@@ -4,7 +4,6 @@ import { Routes } from '@angular/router';
 import { signedInGuard, signedOutGuard } from './core/auth/guards';
 import { Capture } from './pages/capture/capture';
 import { Now } from './pages/now/now';
-import { Today } from './pages/today/today';
 import { ShellLayout } from './layout/shell-layout';
 
 export const routes: Routes = [
@@ -39,7 +38,12 @@ export const routes: Routes = [
     canActivate: [signedInGuard],
     children: [
       { path: 'now', component: Now, title: 'Now · ASYS', data: { level: 0 } },
-      { path: 'today', component: Today, title: 'Today · ASYS', data: { level: 0 } },
+      {
+        path: 'today',
+        loadComponent: () => import('./pages/today/today').then((m) => m.Today),
+        title: 'Today · ASYS',
+        data: { level: 0 },
+      },
       {
         path: 'inbox',
         loadComponent: () => import('./pages/inbox/inbox').then((m) => m.Inbox),

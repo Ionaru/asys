@@ -354,7 +354,37 @@ layer(appDatabase())('mappers against the database', (it) => {
   it.effect('settings survive a round trip', () =>
     Effect.gen(function* () {
       const owner = randomUUID();
-      const input: Settings = { timeZone: 'Europe/London', urgencyWindowDays: 5 };
+      const input: Settings = { timeZone: 'Europe/London', urgencyWindowDays: 5, dayPlan: null };
+      const result = yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          yield* db.insert(settings).values(settingsToRow(owner, input));
+          const rows = yield* db.select().from(settings);
+          return rows.map(rowToSettings);
+        }),
+      );
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(result, [input]);
+    }),
+  );
+
+  it.effect('settings with a Day plan survive a round trip', () =>
+    Effect.gen(function* () {
+      const owner = randomUUID();
+      const input: Settings = {
+        timeZone: 'Europe/London',
+        urgencyWindowDays: 5,
+        dayPlan: {
+          date: '2026-10-14',
+          minutes: 120,
+          items: [
+            { taskId: randomUUID(), loggedMinutes: 40 },
+            { taskId: randomUUID(), loggedMinutes: 0 },
+          ],
+        },
+      };
       const result = yield* withOwner(
         owner,
         Effect.gen(function* () {

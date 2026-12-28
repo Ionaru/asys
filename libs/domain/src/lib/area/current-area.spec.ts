@@ -10,7 +10,7 @@ import type { ActiveHours, MinuteInterval } from './active-hours';
 import { seedAreas } from './area';
 import { automaticAreaIds, currentArea, makeAreaPick, type AreaPick } from './current-area';
 
-const settings: Settings = { timeZone: AMS, urgencyWindowDays: 2 };
+const settings: Settings = { timeZone: AMS, urgencyWindowDays: 2, dayPlan: null };
 
 const at = (iso: string) => Date.parse(iso);
 

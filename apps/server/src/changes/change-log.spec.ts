@@ -107,7 +107,7 @@ layer(appDatabase())('appendChanges', (it) => {
       const owner = yield* newOwner();
       const a = task();
       const b = task();
-      const settings = { timeZone: 'Europe/London', urgencyWindowDays: 5 };
+      const settings = { timeZone: 'Europe/London', urgencyWindowDays: 5, dayPlan: null };
       const linkId = randomUUID();
 
       const afterTasks = yield* append(owner, [putTask(a), putTask(b)]);
@@ -288,7 +288,7 @@ layer(appDatabase())('changesSince', (it) => {
         {
           entity: ChangeEntity.Settings,
           op: ChangeOp.Put,
-          after: { timeZone: 'Europe/London', urgencyWindowDays: 5 },
+          after: { timeZone: 'Europe/London', urgencyWindowDays: 5, dayPlan: null },
         },
       ];
       yield* append(owner, changes);
@@ -398,6 +398,54 @@ layer(appDatabase())('changesSince', (it) => {
       for (const entry of result.entries) {
         assert.isFalse('after' in entry && 'important' in entry.after);
       }
+    }),
+  );
+
+  it.effect('reads a Settings entry stored without a dayPlan key with dayPlan null', () =>
+    Effect.gen(function* () {
+      const owner = yield* newOwner();
+      // As the previous release wrote it.
+      const legacy = { timeZone: 'Europe/London', urgencyWindowDays: 5 };
+      const dayPlan = {
+        date: '2026-10-14',
+        minutes: 60,
+        items: [{ taskId: randomUUID(), loggedMinutes: 15 }],
+      };
+      yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          const counter = yield* lockCounter;
+          yield* db.insert(changeLog).values({
+            ownerId: owner,
+            seq: counter.lastSeq + 1,
+            entity: ChangeEntity.Settings,
+            entityId: null,
+            op: ChangeOp.Put,
+            data: legacy,
+          });
+          yield* db
+            .update(changeCounters)
+            .set({ lastSeq: counter.lastSeq + 1 })
+            .where(eq(changeCounters.ownerId, owner));
+        }),
+      );
+      yield* append(owner, [
+        { entity: ChangeEntity.Settings, op: ChangeOp.Put, after: { ...legacy, dayPlan } },
+      ]);
+
+      const result = yield* changesSince(owner, 0);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(result.entries, [
+        {
+          seq: 1,
+          entity: ChangeEntity.Settings,
+          op: ChangeOp.Put,
+          after: { ...legacy, dayPlan: null },
+        },
+        { seq: 2, entity: ChangeEntity.Settings, op: ChangeOp.Put, after: { ...legacy, dayPlan } },
+      ]);
     }),
   );
 

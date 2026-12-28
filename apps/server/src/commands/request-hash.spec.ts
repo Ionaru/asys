@@ -67,6 +67,32 @@ describe('requestHash', () => {
     assert.notStrictEqual(requestHash(edit(1)), requestHash(edit(2)));
   });
 
+  describe('of a TriageTask and addToDayPlan', () => {
+    const triage: CommandRequest = {
+      _tag: CommandTag.TriageTask,
+      idempotencyKey: key,
+      taskId,
+      importance: Importance.Normal,
+      estimateMinutes: 15,
+    };
+
+    it('keeps the hash it had before for a TriageTask without it', () => {
+      // SHA-256 of {"_tag":"TriageTask","estimateMinutes":15,"idempotencyKey":"0a1b...0001",
+      // "important":true,"taskId":"0a1b...0002"}, the canonical JSON of this request.
+      assert.strictEqual(
+        requestHash(triage),
+        'beb70e1f6c54fc11e61aadea701ef3a541c9e92454b28ba7c3f3a39d39e672a4',
+      );
+    });
+
+    it('differs when the TriageTask has it', () => {
+      assert.notStrictEqual(
+        requestHash({ ...triage, addToDayPlan: '2026-10-14' }),
+        requestHash(triage),
+      );
+    });
+  });
+
   // The release before rules 0.9.0 hashed `important`, and either release may see the retry of a
   // Command that the other one applied.
   describe('of a Command with an Importance', () => {

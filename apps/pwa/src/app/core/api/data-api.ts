@@ -11,6 +11,7 @@ import {
   Importance,
   NotApplicableReason,
   RejectedReason,
+  type Settings,
   type Task,
 } from '@asys/domain';
 
@@ -83,6 +84,12 @@ const levelOfImportant = (important: boolean | null | undefined): Importance | n
 const withImportance = (task: Task & { readonly important?: boolean | null }): Task =>
   task.importance === undefined ? { ...task, importance: levelOfImportant(task.important) } : task;
 
+/** Reads a Day plan an older server leaves out as none, for the same reason. */
+const withDayPlan = (settings: Settings): Settings => ({
+  ...settings,
+  dayPlan: settings.dayPlan ?? null,
+});
+
 /** A change as this PWA expects it, whichever release of the server sent it. */
 const upgradeEntry = (entry: ChangeEntry): ChangeEntry => {
   if (entry.entity === ChangeEntity.Area && entry.op === ChangeOp.Put) {
@@ -91,6 +98,10 @@ const upgradeEntry = (entry: ChangeEntry): ChangeEntry => {
 
   if (entry.entity === ChangeEntity.Task && entry.op === ChangeOp.Put) {
     return { ...entry, after: withImportance(entry.after) };
+  }
+
+  if (entry.entity === ChangeEntity.Settings) {
+    return { ...entry, after: withDayPlan(entry.after) };
   }
 
   return entry;
@@ -125,6 +136,7 @@ export class DataApi {
           ...state,
           tasks: state.tasks.map(withImportance),
           areas: state.areas.map(withPalette),
+          settings: withDayPlan(state.settings),
         },
       },
     };

@@ -1007,3 +1007,108 @@ describe('EstimatePicker Ruler layout', () => {
     });
   });
 });
+
+const PRESETS: readonly number[] = [30, 60, 120, 240];
+
+@Component({
+  imports: [EstimatePicker],
+  template: `
+    <asys-estimate-picker
+      [layout]="layout()"
+      [choices]="choices()"
+      [value]="value()"
+      (valueChange)="value.set($event)"
+    />
+  `,
+})
+class ChoicesHost {
+  readonly layout = signal(EstimateLayout.Chips);
+
+  readonly choices = signal<readonly number[]>(PRESETS);
+
+  readonly value = signal<number | null>(null);
+}
+
+describe('EstimatePicker with its own choices', () => {
+  const setupChoices = async (layout: EstimateLayout) => {
+    const fixture = TestBed.createComponent(ChoicesHost);
+    const host = fixture.componentInstance;
+
+    host.layout.set(layout);
+    await fixture.whenStable();
+
+    const root = (): HTMLElement => fixture.nativeElement;
+    const choices = (): HTMLButtonElement[] =>
+      Array.from(root().querySelectorAll<HTMLButtonElement>('button.asys-segment--num'));
+    const names = (): string[] =>
+      choices().map((b) => b.getAttribute('aria-label') ?? squash(b.textContent));
+    const pressed = (): string[] =>
+      choices()
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.getAttribute('aria-label') ?? squash(b.textContent));
+    const other = (): HTMLButtonElement =>
+      Array.from(root().querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => squash(b.textContent) === 'Other',
+      ) as HTMLButtonElement;
+    const otherInput = (): HTMLTextAreaElement | null =>
+      root().querySelector<HTMLTextAreaElement>('textarea.asys-input-box__control');
+
+    return { fixture, host, root, choices, names, pressed, other, otherInput };
+  };
+
+  describe.each([EstimateLayout.Chips, EstimateLayout.Ruler])('in the %s layout', (layout) => {
+    it('offers the choices and Other', async () => {
+      const { root, names, other } = await setupChoices(layout);
+
+      expect(names()).toEqual(['30 min', '1 h', '2 h', '4 h']);
+      expect(other()).toBeDefined();
+      expect(root().querySelectorAll('button')).toHaveLength(5);
+    });
+
+    it('sets the minutes of each choice when clicked', async () => {
+      const { fixture, host, choices } = await setupChoices(layout);
+
+      for (const [index, minutes] of PRESETS.entries()) {
+        choices()[index].click();
+        await fixture.whenStable();
+
+        expect(host.value()).toBe(minutes);
+      }
+    });
+
+    it.each([45, 5])('shows Other open with %i, which is not a choice', async (minutes) => {
+      const { fixture, host, pressed, other, otherInput } = await setupChoices(layout);
+
+      host.value.set(minutes);
+      await fixture.whenStable();
+
+      expect(other().getAttribute('aria-pressed')).toBe('true');
+      expect(otherInput()?.value).toBe(String(minutes));
+      expect(pressed()).toEqual([]);
+    });
+
+    it.each([
+      [30, '30 min'],
+      [60, '1 h'],
+      [240, '4 h'],
+    ])('presses the choice for %i and keeps Other closed', async (minutes, name) => {
+      const { fixture, host, pressed, other, otherInput } = await setupChoices(layout);
+
+      host.value.set(minutes);
+      await fixture.whenStable();
+
+      expect(pressed()).toEqual([name]);
+      expect(other().getAttribute('aria-pressed')).toBe('false');
+      expect(otherInput()).toBeNull();
+    });
+
+    it('offers new choices when they change', async () => {
+      const { fixture, host, names } = await setupChoices(layout);
+
+      host.choices.set([10, 20]);
+      await fixture.whenStable();
+
+      expect(names()).toEqual(['10 min', '20 min']);
+    });
+  });
+});

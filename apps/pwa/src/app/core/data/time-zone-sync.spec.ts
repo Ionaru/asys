@@ -26,7 +26,11 @@ const LONDON = 'Europe/London';
 
 const TOKYO = 'Asia/Tokyo';
 
-const settingsOf = (timeZone: string): object => ({ timeZone, urgencyWindowDays: 2 });
+const settingsOf = (timeZone: string): object => ({
+  timeZone,
+  urgencyWindowDays: 2,
+  dayPlan: null,
+});
 
 const snapshotBody = (seq: number, overrides: object = {}): object | null => ({
   seq,

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { Component, ErrorHandler, signal } from '@angular/core';
+import { Component, computed, ErrorHandler, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import {
   CommandTag,
+  currentDayPlan,
+  currentPlannedTasks,
   explainTask,
   Importance,
   type Instant,
   RejectedReason,
+  summariseDayPlan,
   TaskExplanationTag,
   TaskKind,
   TaskStatus,
@@ -16,6 +19,7 @@ import {
   type Area,
   type Command,
   type CurrentArea,
+  type DayPlanItem,
   type DomainState,
   type ReviewItem,
   type Task,
@@ -89,7 +93,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
   ...extra,
 });
 
@@ -177,6 +181,23 @@ const setup = async (options: SetupOptions = {}) => {
     return d.promise;
   });
   const refresh = vi.fn<() => void>();
+  const now = signal<Instant>(T0);
+  // As the store does, with the domain's own rules.
+  const dayPlan = computed(() => {
+    const s = state();
+
+    return s === null ? null : currentDayPlan(s.settings, now());
+  });
+  const planned = computed(() => {
+    const s = state();
+
+    return s === null ? [] : currentPlannedTasks(s, now());
+  });
+  const planSummary = computed(() => {
+    const s = state();
+
+    return s === null || dayPlan() === null ? null : summariseDayPlan(planned(), s.areas);
+  });
   let counter = 0;
   const next = vi.fn<() => string>(() => `key-${++counter}`);
   const handleError = vi.fn<(error: unknown) => void>();
@@ -203,9 +224,22 @@ const setup = async (options: SetupOptions = {}) => {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'tasks/:id', component: Stub }]),
-      { provide: DataStore, useValue: { state, status, awaitingSync, currentArea, send, refresh } },
+      {
+        provide: DataStore,
+        useValue: {
+          state,
+          status,
+          awaitingSync,
+          currentArea,
+          dayPlan,
+          planned,
+          planSummary,
+          send,
+          refresh,
+        },
+      },
       { provide: UndoWindow, useValue: undoWindow },
-      { provide: Clock, useValue: { now: signal(T0) } },
+      { provide: Clock, useValue: { now } },
       { provide: Ids, useValue: { next } },
       { provide: ErrorHandler, useValue: { handleError } },
     ],
@@ -325,7 +359,65 @@ const setup = async (options: SetupOptions = {}) => {
     await settle();
   };
 
+  /** The "Add to today" checkbox while the card shows it, else null. */
+  const addToToday = (): HTMLInputElement | null => {
+    const box = root().querySelector<HTMLInputElement>('asys-triage-card input[type="checkbox"]');
+
+    return box === null || box.closest('[hidden]') !== null ? null : box;
+  };
+  const setAvailableFrom = async (choice: 'Tomorrow' | 'Remove'): Promise<void> => {
+    await click(
+      Array.from(root().querySelectorAll<HTMLButtonElement>('button.asys-date-row__open')).find(
+        (b) => text(b).startsWith('Available from'),
+      ),
+    );
+
+    const dialog = sheet('Available from');
+
+    await click(
+      choice === 'Remove'
+        ? must(dialog.querySelector<HTMLButtonElement>('button.asys-date-picker__remove'))
+        : Array.from(
+            dialog.querySelectorAll<HTMLButtonElement>('.asys-date-picker__chips > .asys-segment'),
+          ).find((b) => text(b).startsWith(choice)),
+    );
+  };
+  /** Whether the innermost element that shows this text is drawn in the danger colour. */
+  const inDanger = (shown: string): boolean => {
+    const scope = must(card());
+    const holder = must(
+      Array.from(scope.querySelectorAll<HTMLElement>('*'))
+        .filter((el) => text(el).includes(shown))
+        .at(-1),
+      `the text ${shown}`,
+    );
+    const selectors = Array.from(document.styleSheets)
+      .flatMap((styles) => Array.from(styles.cssRules))
+      .flatMap((rule) =>
+        rule instanceof CSSStyleRule && rule.style.getPropertyValue('color').includes('--danger')
+          ? [rule.selectorText]
+          : [],
+      );
+
+    for (let el: HTMLElement | null = holder; el !== null && el !== scope; el = el.parentElement) {
+      const current = el;
+
+      if (
+        current.style.color.includes('--danger') ||
+        selectors.some((selector) => current.matches(selector))
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   return {
+    now,
+    addToToday,
+    setAvailableFrom,
+    inDanger,
     fixture,
     router,
     state,
@@ -538,7 +630,7 @@ describe('Inbox', () => {
         preview,
         [preview, B, C, CALL],
         [],
-        { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+        { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
         T0,
       );
 
@@ -609,7 +701,7 @@ describe('Inbox', () => {
         preview,
         [preview],
         [],
-        { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+        { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
         T0,
       );
 
@@ -1069,6 +1161,341 @@ describe('Inbox', () => {
 
       expect(send).toHaveBeenCalledTimes(2);
       expect(statusLine().textContent?.trim()).toBe('');
+    });
+  });
+
+  describe('Add to today', () => {
+    const TODAY = '2026-10-04';
+
+    /** Midnight in Amsterdam at the end of TODAY. */
+    const MIDNIGHT = Date.parse('2026-10-04T22:00:00.000Z') as Instant;
+
+    const PLANNED = task({ id: 'p', title: 'Planned', estimateMinutes: 45, createdAt: 20 });
+
+    const withPlan = (
+      tasks: readonly Task[] = [A, B, C, PLANNED],
+      minutes = 60,
+      items: readonly DayPlanItem[] = [{ taskId: 'p', loggedMinutes: 0 }],
+      date = TODAY,
+    ): DomainState =>
+      domainState(tasks, {
+        settings: {
+          timeZone: 'Europe/Amsterdam',
+          urgencyWindowDays: 2,
+          dayPlan: { date, minutes, items },
+        },
+      });
+
+    type Screen = Awaited<ReturnType<typeof setup>>;
+
+    const box = (s: Screen): HTMLInputElement => must(s.addToToday(), 'the Add to today checkbox');
+
+    /** Makes card A complete and taps Triage; returns the command held. */
+    const triageCard = async (s: Screen): Promise<TriageTask> => {
+      await s.setImportance('Normal');
+      await s.click(s.triageButton());
+
+      return must(s.triage.mock.calls.at(-1))[1];
+    };
+
+    it('B1 shows an unticked checkbox labelled Add to today under Due', async () => {
+      const s = await setup({ state: withPlan() });
+      const checkbox = box(s);
+      const label = must(checkbox.closest('label'), 'the label');
+      const due = must(s.root().querySelectorAll('asys-date-field')[1], 'the Due row');
+
+      expect(checkbox.checked).toBe(false);
+      expect(checkbox.classList.contains('asys-checkbox')).toBe(true);
+      expect(s.text(label)).toContain('Add to today');
+      expect(due.compareDocumentPosition(checkbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        checkbox.compareDocumentPosition(must(s.hint())) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('B1 shows it for a plan of today without Tasks', async () => {
+      const s = await setup({ state: withPlan([A], 60, []) });
+
+      expect(box(s).checked).toBe(false);
+      expect(s.text(s.card())).toContain('25 min of 1 h');
+    });
+
+    it.each([
+      ['without a plan', THREE],
+      ['with the plan of yesterday', withPlan([A, B, C, PLANNED], 60, [], '2026-10-03')],
+    ])('B1 is absent %s', async (_name, state) => {
+      const s = await setup({ state });
+
+      expect(s.root().querySelector('asys-triage-card input[type="checkbox"]')).toBeNull();
+      expect(s.text(s.card())).not.toContain('Add to today');
+    });
+
+    it('B1 is unticked again for the next card', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await triageCard(s);
+
+      expect(s.titleField().value).toBe('Bravo');
+      expect(box(s).checked).toBe(false);
+    });
+
+    it('B2 shows what the plan would come to, in the danger colour when over', async () => {
+      const s = await setup({ state: withPlan() });
+
+      expect(s.text(s.card())).toContain('1 h 10 of 1 h, 10 min over');
+      expect(s.inDanger('1 h 10 of 1 h, 10 min over')).toBe(true);
+    });
+
+    it('B2 follows the card’s Estimate', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.estimate('5 min');
+
+      expect(s.text(s.card())).toContain('50 min of 1 h');
+      expect(s.text(s.card())).not.toContain('over');
+      expect(s.inDanger('50 min of 1 h')).toBe(false);
+    });
+
+    it('B2 is not over when it comes to exactly the time', async () => {
+      const s = await setup({ state: withPlan([A, PLANNED], 70) });
+
+      expect(s.text(s.card())).toContain('1 h 10 of 1 h 10');
+      expect(s.text(s.card())).not.toContain('over');
+      expect(s.inDanger('1 h 10 of 1 h 10')).toBe(false);
+    });
+
+    it('B2 shows the current total while no Estimate is chosen', async () => {
+      const s = await setup({ state: withPlan([B, PLANNED]) });
+
+      expect(s.text(s.card())).toContain('45 min of 1 h');
+      expect(s.text(s.card())).not.toContain('over');
+    });
+
+    it('B2 counts the Done Tasks of the plan and the progress logged today', async () => {
+      const finished = task({
+        id: 'p',
+        title: 'Planned',
+        estimateMinutes: 20,
+        status: TaskStatus.Done,
+        closedAt: T0,
+        createdAt: 20,
+      });
+      const s = await setup({
+        state: withPlan([A, finished], 60, [{ taskId: 'p', loggedMinutes: 40 }]),
+      });
+
+      expect(s.text(s.card())).toContain('1 h 25 of 1 h, 25 min over');
+    });
+
+    it('B2 counts the blockers that come along', async () => {
+      const blocker = task({ id: 'w', title: 'Blocker', estimateMinutes: 60, createdAt: 30 });
+      const s = await setup({
+        state: {
+          ...withPlan([A, PLANNED, blocker]),
+          links: [{ id: 'l', taskId: A.id, blockerId: 'w' }],
+        },
+      });
+
+      // 45 planned, 25 of the card and 60 of its blocker.
+      expect(s.text(s.card())).toContain('2 h 10 of 1 h, 1 h 10 over');
+    });
+
+    it('B2 hides while the Task waits for one that cannot be done today', async () => {
+      const s = await setup({
+        state: {
+          ...withPlan([A, B, PLANNED]),
+          links: [{ id: 'l', taskId: A.id, blockerId: B.id }],
+        },
+      });
+
+      expect(s.addToToday()).toBeNull();
+    });
+
+    it('B3 hides and does not count while Available from is after today', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await s.setAvailableFrom('Tomorrow');
+
+      expect(s.addToToday()).toBeNull();
+      expect(s.text(s.card())).not.toContain('of 1 h');
+      expect(await triageCard(s)).not.toHaveProperty('addToDayPlan');
+    });
+
+    it('B3 shows it again, ticked as it was, once Available from is removed', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await s.setAvailableFrom('Tomorrow');
+      await s.setAvailableFrom('Remove');
+
+      expect(box(s).checked).toBe(true);
+    });
+
+    it('B3 hides it for a stored Available from on a later day', async () => {
+      const later = { ...A, availableFrom: { date: '2026-10-05' } };
+      const s = await setup({ state: withPlan([later, PLANNED]) });
+
+      expect(s.addToToday()).toBeNull();
+    });
+
+    it('B3 keeps it for an Available from later today', async () => {
+      const later = { ...A, availableFrom: { date: TODAY, time: '23:00' } };
+      const s = await setup({ state: withPlan([later, PLANNED]) });
+
+      expect(box(s).checked).toBe(false);
+    });
+
+    it('B4 sends today with a ticked Triage', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+
+      expect(await triageCard(s)).toEqual({ ...TRIAGE_A, addToDayPlan: TODAY });
+      expect(s.send).not.toHaveBeenCalled();
+    });
+
+    it('B4 takes today in the Settings time zone', async () => {
+      // 23:30 UTC on the 4th is 01:30 on the 5th in Amsterdam.
+      const s = await setup({ state: withPlan(undefined, 60, undefined, '2026-10-05') });
+
+      s.now.set(Date.parse('2026-10-04T23:30:00.000Z') as Instant);
+      await s.settle();
+      await s.click(box(s));
+
+      expect((await triageCard(s)).addToDayPlan).toBe('2026-10-05');
+    });
+
+    it('B4 leaves the key out when unticked', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await s.click(box(s));
+      const command = await triageCard(s);
+
+      expect(command).toEqual(TRIAGE_A);
+      expect(command).not.toHaveProperty('addToDayPlan');
+    });
+
+    it('B4 leaves the key out without a plan', async () => {
+      const s = await setup();
+
+      expect(await triageCard(s)).not.toHaveProperty('addToDayPlan');
+    });
+
+    it('B4 leaves the key out once a ticked plan has ended', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      s.now.set(MIDNIGHT);
+      await s.settle();
+
+      expect(await triageCard(s)).not.toHaveProperty('addToDayPlan');
+    });
+
+    it('B5 keeps the tick with its Task for the visit', async () => {
+      const s = await setup({ state: withPlan() });
+      const older = task({ id: 'z', title: 'Zulu', importance: null, createdAt: 0 });
+
+      await s.click(box(s));
+      s.state.set(withPlan([older, A, B, C, PLANNED]));
+      await s.settle();
+
+      expect(s.titleField().value).toBe('Zulu');
+      expect(box(s).checked).toBe(false);
+
+      s.state.set(withPlan());
+      await s.settle();
+
+      expect(s.titleField().value).toBe('Alpha');
+      expect(box(s).checked).toBe(true);
+    });
+
+    it('B5 is ignored by Open in the editor', async () => {
+      const s = await setup({ state: withPlan() });
+      const openEditor = async (): Promise<void> => {
+        const more = await s.openMore();
+
+        await s.click(
+          Array.from(more.querySelectorAll('button')).find(
+            (b) => b.textContent?.trim() === 'Open in the editor',
+          ),
+        );
+      };
+
+      await s.click(box(s));
+      await openEditor();
+
+      expect(s.send).not.toHaveBeenCalled();
+      expect(s.router.url).toBe('/tasks/a');
+    });
+
+    it('B5 saves only the other edits on Open in the editor', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await s.typeTitle('Alpha, mine');
+      const more = await s.openMore();
+
+      await s.click(
+        Array.from(more.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === 'Open in the editor',
+        ),
+      );
+
+      expect(s.send).toHaveBeenCalledExactlyOnceWith(
+        {
+          _tag: CommandTag.EditTask,
+          taskId: 'a',
+          patch: { title: 'Alpha, mine' },
+          expect: { status: TaskStatus.Open },
+        },
+        'key-1',
+      );
+    });
+
+    it('B6 shows the card with the tick as it was after an Undo', async () => {
+      const s = await setup({ state: withPlan() });
+
+      await s.click(box(s));
+      await triageCard(s);
+      await s.undo();
+
+      expect(s.titleField().value).toBe('Alpha');
+      expect(box(s).checked).toBe(true);
+    });
+
+    it('B7 is disabled while the card is busy', async () => {
+      const s = await setup({ state: withPlan() });
+
+      s.awaitingSync.set(new Set(['a']));
+      await s.settle();
+
+      expect(box(s).disabled).toBe(true);
+
+      s.awaitingSync.set(new Set());
+      await s.settle();
+
+      expect(box(s).disabled).toBe(false);
+    });
+
+    it('B8 shows the row when a plan starts on another device, and hides it at midnight', async () => {
+      const s = await setup({ state: domainState([A, B, C, PLANNED]) });
+
+      expect(s.addToToday()).toBeNull();
+
+      s.state.set(withPlan());
+      await s.settle();
+
+      expect(box(s).checked).toBe(false);
+      expect(s.text(s.card())).toContain('1 h 10 of 1 h, 10 min over');
+
+      s.now.set(MIDNIGHT);
+      await s.settle();
+
+      expect(s.addToToday()).toBeNull();
+      expect(s.text(s.card())).not.toContain('of 1 h');
     });
   });
 

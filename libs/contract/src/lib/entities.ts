@@ -10,7 +10,13 @@ import {
   TaskStatusSchema,
   VoiceSchema,
 } from './enums';
-import { DateSpecSchema, InstantSchema, TextSchema, UuidSchema } from './primitives';
+import {
+  DateSpecSchema,
+  InstantSchema,
+  LocalDateSchema,
+  TextSchema,
+  UuidSchema,
+} from './primitives';
 
 export const MinuteIntervalSchema = Schema.Tuple([Schema.Finite, Schema.Finite]).annotate({
   identifier: 'MinuteInterval',
@@ -81,7 +87,19 @@ export const ReviewItemSchema = Schema.Struct({
   resolvedAt: Schema.NullOr(InstantSchema),
 }).annotate({ identifier: 'ReviewItem' });
 
+export const DayPlanItemSchema = Schema.Struct({
+  taskId: UuidSchema,
+  loggedMinutes: Schema.Int,
+}).annotate({ identifier: 'DayPlanItem' });
+
+export const DayPlanSchema = Schema.Struct({
+  date: LocalDateSchema,
+  minutes: Schema.Int,
+  items: Schema.Array(DayPlanItemSchema),
+}).annotate({ identifier: 'DayPlan' });
+
 export const SettingsSchema = Schema.Struct({
   timeZone: TextSchema,
   urgencyWindowDays: Schema.Int,
+  dayPlan: Schema.NullOr(DayPlanSchema),
 }).annotate({ identifier: 'Settings' });

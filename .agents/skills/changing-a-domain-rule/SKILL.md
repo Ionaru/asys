@@ -30,7 +30,7 @@ description: Use when changing how ASYS derives a value (Available, Blocked, Ove
 
 ## Scenario specs
 
-- `docs/scenarios.md` S1 to S13 map one-to-one to `libs/domain/src/scenarios/s<N>.spec.ts`. Titles read `S<N>.<criterion> [slice 3] text`.
+- `docs/scenarios.md` S1 to S14 map one-to-one to `libs/domain/src/scenarios/s<N>.spec.ts`. Titles read `S<N>.<criterion> [slice 3] text`.
 - An unbuilt criterion is an `it.todo` tagged with its slice or stage. When it becomes executable, turn it into an `it`, drop the tag and keep the `S<N>.<n>` prefix.
 - See the new test fail once by breaking the rule.
 

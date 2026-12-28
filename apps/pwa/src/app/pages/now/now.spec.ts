@@ -12,10 +12,14 @@ import { provideRouter } from '@angular/router';
 import {
   CommandTag,
   currentArea,
+  currentDayPlan,
+  currentPlannedTasks,
   Importance,
   IsoWeekday,
   pick,
+  pickNow,
   RejectedReason,
+  summariseDayPlan,
   TaskKind,
   TaskStatus,
   waitingSummary,
@@ -23,6 +27,7 @@ import {
   type Area,
   type AreaPick,
   type Command,
+  type DayPlan,
   type DomainState,
   type Instant,
   type Task,
@@ -30,16 +35,20 @@ import {
 
 import { CommandOutcomeTag, type CommandOutcome } from '../../core/api/data-api';
 import { AreaPickStore } from '../../core/data/area-pick-store';
+import { DayFinishes } from '../../core/data/day-finish';
+import { DayPlanSaver } from '../../core/data/day-plan-saver';
 import { outcomeMessage } from '../../core/data/outcome-message';
 import { DataStore, SyncStatus } from '../../core/data/data-store';
 import {
   DoneOrigin,
   UndoKind,
   UndoWindow,
+  type UndoFailure,
   type Undone,
   type PendingUndo,
 } from '../../core/data/undo-window';
 import { Clock } from '../../core/platform/clock';
+import { Haptics } from '../../core/platform/haptics';
 import { Ids } from '../../core/platform/ids';
 import { Motion, MotionDuration, MotionEasing } from '../../core/platform/motion';
 import { TaskMorph } from '../../core/platform/task-morph';
@@ -81,7 +90,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: ZONE, urgencyWindowDays: 2 },
+  settings: { timeZone: ZONE, urgencyWindowDays: 2, dayPlan: null },
   ...extra,
 });
 
@@ -235,7 +244,23 @@ interface SetupOptions {
   readonly realMotion?: boolean;
   /** The Clock when Now is created; Sunday 4 October 2026, 10:00 in Amsterdam when absent. */
   readonly now?: Instant;
+  /** The open Undo window when Now is created, as after a Done made in the Task editor. */
+  readonly pending?: PendingUndo | null;
+  /** Window keys already claimed when Now is created. */
+  readonly claimed?: readonly string[];
 }
+
+/** The Undo window of a Done: the same Task gets the same window key, as its command keeps its key. */
+const pendingDone = (done: Task, origin: DoneOrigin = DoneOrigin.Button): PendingUndo => ({
+  taskId: done.id,
+  title: done.title,
+  kind: UndoKind.Done,
+  status: 'Done',
+  undoLabel: `Undo Done: ${done.title}`,
+  origin,
+  remainingMs: 5_000,
+  windowKey: `window-${done.id}`,
+});
 
 const fakeAnimationEvent = (height = 56) => {
   const target = document.createElement('li');
@@ -267,10 +292,31 @@ const setup = async (options: SetupOptions = {}) => {
   const now = computed(() => {
     const s = state();
 
-    return s === null
-      ? null
-      : pick(s.tasks, s.links, s.areas, s.settings, clockNow(), currentAreaOf()?.areaIds);
+    return s === null ? null : pickNow(s, clockNow(), currentAreaOf()?.areaIds);
   });
+  const dayPlan = computed(() => {
+    const s = state();
+
+    return s === null ? null : currentDayPlan(s.settings, clockNow());
+  });
+  const planned = computed(() => {
+    const s = state();
+
+    return s === null ? [] : currentPlannedTasks(s, clockNow());
+  });
+  const planSummary = computed(() => {
+    const s = state();
+
+    return s === null || dayPlan() === null ? null : summariseDayPlan(planned(), s.areas);
+  });
+  const saverMessage = signal('');
+  const dayPlanSaver = {
+    message: saverMessage,
+    saving: signal(false),
+    clearMessage: () => saverMessage.set(''),
+    save: vi.fn<(minutes: number, taskIds: readonly string[]) => void>(),
+  };
+  const haptics = { tick: vi.fn<() => void>(), celebrate: vi.fn<() => void>() };
   const areaPickStore = {
     current: pickSignal,
     pick: vi.fn<(value: AreaPick) => void>((value) => pickSignal.set(value)),
@@ -288,14 +334,35 @@ const setup = async (options: SetupOptions = {}) => {
   let counter = 0;
   const next = vi.fn<() => string>(() => `key-${++counter}`);
   const handleError = vi.fn<(error: unknown) => void>();
-  const pending = signal<PendingUndo | null>(null);
+  const pending = signal<PendingUndo | null>(options.pending ?? null);
   const undone = signal<Undone | null>(options.undone ?? null);
-  // As a hold would: the Task disappears from the state at once.
-  const complete = vi.fn<(task: Task, origin: DoneOrigin) => void>((done) => {
-    state.update((s) => (s === null ? s : without(s, done.id)));
+  const failure = signal<UndoFailure | null>(null);
+  // As a hold would: the Task disappears from the state at once. With a Day plan, a planned Task stays as
+  // Done, and the Undo window opens.
+  const complete = vi.fn<(task: Task, origin: DoneOrigin) => void>((done, origin) => {
+    const stored = state()?.settings.dayPlan ?? null;
+
+    if (stored === null || !stored.items.some((item) => item.taskId === done.id)) {
+      state.update((s) => (s === null ? s : without(s, done.id)));
+    } else {
+      state.update((s) =>
+        s === null
+          ? s
+          : {
+              ...s,
+              tasks: s.tasks.map((t) =>
+                t.id === done.id ? { ...t, status: TaskStatus.Done, closedAt: clockNow() } : t,
+              ),
+            },
+      );
+    }
+
+    if (stored !== null) {
+      pending.set(pendingDone(done, origin));
+    }
   });
   const requestFocus = vi.fn<() => void>();
-  const undoWindow = { complete, requestFocus, pending, undone };
+  const undoWindow = { complete, requestFocus, pending, failure: failure.asReadonly(), undone };
   const plays: Play[] = [];
   const held: ReturnType<typeof deferred<void>>[] = [];
   let holding = options.hold ?? false;
@@ -333,8 +400,21 @@ const setup = async (options: SetupOptions = {}) => {
       provideRouter([]),
       {
         provide: DataStore,
-        useValue: { state, status, awaitingSync, now, currentArea: currentAreaOf, send, refresh },
+        useValue: {
+          state,
+          status,
+          awaitingSync,
+          now,
+          currentArea: currentAreaOf,
+          dayPlan,
+          planned,
+          planSummary,
+          send,
+          refresh,
+        },
       },
+      { provide: DayPlanSaver, useValue: dayPlanSaver },
+      { provide: Haptics, useValue: haptics },
       { provide: AreaPickStore, useValue: areaPickStore },
       { provide: UndoWindow, useValue: undoWindow },
       ...(options.realMotion === true
@@ -357,7 +437,11 @@ const setup = async (options: SetupOptions = {}) => {
     ],
   });
 
-  const fixture = TestBed.createComponent(Now);
+  const dayFinishes = TestBed.inject(DayFinishes);
+
+  options.claimed?.forEach((key) => dayFinishes.claim(key));
+
+  let fixture = TestBed.createComponent(Now);
 
   document.body.appendChild(fixture.nativeElement);
   await fixture.whenStable();
@@ -374,6 +458,7 @@ const setup = async (options: SetupOptions = {}) => {
   const heading = (): HTMLElement => must(root().querySelector('asys-screen-header h1'));
   const moreLink = (): HTMLAnchorElement => must(root().querySelector('asys-screen-header a'));
   const statusLine = (): HTMLElement => must(root().querySelector('p.now__status'));
+  const announcement = (): HTMLElement => must(root().querySelector('p.now__announcement'));
   const topPick = (): HTMLElement | null => root().querySelector('asys-top-pick');
   // The title text carries the Task id and morph hooks; the link around it takes focus.
   const topTitle = (): HTMLElement => must(root().querySelector('.asys-top-pick__title-text'));
@@ -408,23 +493,20 @@ const setup = async (options: SetupOptions = {}) => {
     await settle();
   };
   // The ranked list only: the Waiting list is also a `ul.now__list`, inside the section card.
-  const rankedList = (): HTMLElement | null =>
-    root().querySelector('ul.now__list:not(.now__list--waiting)');
+  const rankedList = (): HTMLElement | null => root().querySelector('ul.now__list');
   const rows = (): HTMLAnchorElement[] =>
-    Array.from(
-      root().querySelectorAll<HTMLAnchorElement>(
-        'ul.now__list:not(.now__list--waiting) a.asys-task-row',
-      ),
-    );
+    Array.from(root().querySelectorAll<HTMLAnchorElement>('ul.now__list a.asys-task-row'));
   const waitingSection = (): HTMLElement | null =>
     root().querySelector('section.asys-collapsible-section');
   const waitingHeader = (): HTMLButtonElement | null =>
     root().querySelector('section.asys-collapsible-section > button.asys-section-header');
   const waitingBody = (): HTMLElement | null =>
     root().querySelector('.asys-collapsible-section__body');
-  const waitingList = (): HTMLElement | null => root().querySelector('ul.now__list--waiting');
+  const waitingList = (): HTMLElement | null => root().querySelector('ul.asys-set-aside-list');
   const waitingRows = (): HTMLAnchorElement[] =>
-    Array.from(root().querySelectorAll<HTMLAnchorElement>('ul.now__list--waiting a.asys-task-row'));
+    Array.from(
+      root().querySelectorAll<HTMLAnchorElement>('ul.asys-set-aside-list a.asys-task-row'),
+    );
   const waitingSummaryText = (): string | undefined =>
     root()
       .querySelector('.asys-collapsible-section .asys-section-header__summary')
@@ -454,7 +536,87 @@ const setup = async (options: SetupOptions = {}) => {
   const rowItem = (id: string): HTMLElement =>
     must(rowLink(id).closest('li'), `row item for ${id}`);
 
+  /** Leaves Now and opens it again, with the same services. */
+  const comeBack = async (): Promise<void> => {
+    const left: HTMLElement = fixture.nativeElement;
+
+    fixture.destroy();
+    left.remove();
+    fixture = TestBed.createComponent(Now);
+    document.body.appendChild(fixture.nativeElement);
+    await settle();
+  };
+  /** As `UndoWindow.undo` does: the state goes back, the window closes and `undone` reports it. */
+  const undo = async (
+    restored: DomainState,
+    taskId: string,
+    kind: UndoKind = UndoKind.Done,
+    seq = 1,
+  ): Promise<void> => {
+    state.set(restored);
+    pending.set(null);
+    undone.set({ taskId, kind, seq });
+    await settle();
+  };
+  /** The server refuses the pending Done: the Task comes back and the failure shows. */
+  const refuse = async (restored: DomainState, taskId: string): Promise<void> => {
+    state.set(restored);
+    pending.set(null);
+    failure.set({
+      taskId,
+      title: '',
+      kind: UndoKind.Done,
+      text: '',
+      message: '',
+      canRetry: true,
+      closedElsewhere: false,
+    });
+    await settle();
+  };
+  const finishes = (): HTMLElement[] =>
+    Array.from(root().querySelectorAll<HTMLElement>('asys-day-finish'));
+  const finishValues = () =>
+    fixture.debugElement.queryAll(By.css('asys-day-finish')).map((el) => {
+      const finish = el.componentInstance as {
+        heading(): string;
+        tally(): string;
+        small(): boolean;
+        celebrate(): boolean;
+      };
+
+      return {
+        heading: finish.heading(),
+        tally: finish.tally(),
+        small: finish.small(),
+        celebrate: finish.celebrate(),
+      };
+    });
+  const todayLinks = (): HTMLAnchorElement[] =>
+    Array.from(root().querySelectorAll<HTMLAnchorElement>('a[href="/today"]'));
+  const messages = (): string[] =>
+    Array.from(root().querySelectorAll('p.now__text'), (p) => text(p));
+  const sectionNamed = (name: string): HTMLElement | null =>
+    root().querySelector(`section.asys-collapsible-section[aria-label="${name}"]`);
+  // The ranked rows: the ones outside every collapsible section.
+  const rankedHrefs = (): (string | null)[] =>
+    Array.from(root().querySelectorAll('a.asys-task-row'))
+      .filter((a) => a.closest('section.asys-collapsible-section') === null)
+      .map((a) => a.getAttribute('href'));
+
   return {
+    comeBack,
+    undo,
+    refuse,
+    finishes,
+    finishValues,
+    todayLinks,
+    messages,
+    sectionNamed,
+    rankedHrefs,
+    pending,
+    saverMessage,
+    haptics,
+    dayFinishes,
     fixture,
     state,
     status,
@@ -480,6 +642,7 @@ const setup = async (options: SetupOptions = {}) => {
     heading,
     moreLink,
     statusLine,
+    announcement,
     topPick,
     topTitle,
     topLink,
@@ -634,7 +797,7 @@ describe('Now', () => {
     it('uses the time zone of the Settings', async () => {
       const { heading, text } = await setup({
         state: domainState([INVOICE], {
-          settings: { timeZone: 'America/New_York', urgencyWindowDays: 2 },
+          settings: { timeZone: 'America/New_York', urgencyWindowDays: 2, dayPlan: null },
         }),
       });
 
@@ -1226,8 +1389,7 @@ describe('Now', () => {
       expect(must(waitingHeader()).getAttribute('aria-expanded')).toBe('true');
       expect(body.hidden).toBe(false);
       expect(body.closest('section.asys-collapsible-section')).toBe(waitingSection());
-      expect(list.classList.contains('now__list')).toBe(true);
-      expect(list.classList.contains('now__list--waiting')).toBe(true);
+      expect(list.classList.contains('asys-set-aside-list')).toBe(true);
       expect(list.closest('.asys-collapsible-section__body')).toBe(body);
       expect(waitingRows()).toHaveLength(2);
       expect(waitingRows().every((a) => body.contains(a))).toBe(true);
@@ -1248,9 +1410,7 @@ describe('Now', () => {
         '/tasks/report',
       ]);
       expect(
-        must(root().querySelector('ul.now__list:not(.now__list--waiting)')).closest(
-          'section.asys-collapsible-section',
-        ),
+        must(root().querySelector('ul.now__list')).closest('section.asys-collapsible-section'),
       ).toBeNull();
       expect(rows().some((a) => must(waitingSection()).contains(a))).toBe(false);
     });
@@ -2344,9 +2504,7 @@ describe('Now', () => {
     it('wraps the top pick card and each ranked row in a swipe, and keeps the rows in rank order', async () => {
       const { root, rows, rankedList, topPick } = await setup();
       const top = must(root().querySelector('asys-swipe-actions.now__top-swipe'));
-      const items = Array.from(
-        root().querySelectorAll('ul.now__list:not(.now__list--waiting) > li'),
-      );
+      const items = Array.from(root().querySelectorAll('ul.now__list > li'));
 
       expect(top.querySelector('article.asys-top-pick')).not.toBeNull();
       expect(top.contains(topPick())).toBe(true);
@@ -3241,7 +3399,934 @@ describe('Now', () => {
           expect(must(el).closest('[role="status"], [aria-live]')).toBeNull();
         }
 
-        expect(root().querySelectorAll('[role="status"]')).toHaveLength(1);
+        // The status line, and the finish of a Day plan for screen readers.
+        expect(root().querySelectorAll('[role="status"]')).toHaveLength(2);
+      });
+    });
+  });
+
+  describe('with a Day plan', () => {
+    const TODAY = '2026-10-04';
+
+    const NEVER: ActiveHours = {
+      [IsoWeekday.Monday]: [],
+      [IsoWeekday.Tuesday]: [],
+      [IsoWeekday.Wednesday]: [],
+      [IsoWeekday.Thursday]: [],
+      [IsoWeekday.Friday]: [],
+      [IsoWeekday.Saturday]: [],
+      [IsoWeekday.Sunday]: [],
+    };
+
+    const planOf = (taskIds: readonly string[], minutes = 120, date = TODAY): DayPlan => ({
+      date,
+      minutes,
+      items: taskIds.map((taskId) => ({ taskId, loggedMinutes: 0 })),
+    });
+
+    const planState = (
+      tasks: readonly Task[],
+      plan: DayPlan,
+      extra: Partial<DomainState> = {},
+    ): DomainState =>
+      domainState(tasks, {
+        settings: { timeZone: ZONE, urgencyWindowDays: 2, dayPlan: plan },
+        ...extra,
+      });
+
+    const done = (open: Task): Task => ({
+      ...open,
+      status: TaskStatus.Done,
+      closedAt: T0 - MINUTE,
+    });
+
+    const SWIM = task({ id: 'swim', title: 'Go for a swim', estimateMinutes: 30, createdAt: 12 });
+
+    const MAIL = task({ id: 'mail', title: 'Answer the mail', estimateMinutes: 15, createdAt: 13 });
+
+    // Four Tasks of 1 h 35 together.
+    const FINISH_PLAN = planOf(['invoice', 'dentist', 'swim', 'mail']);
+
+    // Only the mail is still Open.
+    const LAST_ONE = planState([done(INVOICE), done(DENTIST), done(SWIM), MAIL], FINISH_PLAN);
+
+    const ALL_DONE = planState([done(INVOICE), done(DENTIST), done(SWIM), done(MAIL)], FINISH_PLAN);
+
+    const BIG = { heading: 'Today is done', tally: '4 Tasks, 1 h 35', small: false };
+
+    const WORK_FILE = task({
+      id: 'work-file',
+      title: 'File the claim',
+      areaId: 'work',
+      estimateMinutes: 25,
+      createdAt: 1,
+    });
+
+    const WORK_REPLY = task({
+      id: 'work-reply',
+      title: 'Reply to Sam',
+      areaId: 'work',
+      estimateMinutes: 15,
+      createdAt: 2,
+    });
+
+    const TAP = task({
+      id: 'tap',
+      title: 'Fix the tap',
+      areaId: 'home',
+      estimateMinutes: 20,
+      createdAt: 3,
+    });
+
+    const BOTH_AREAS = [area('work', 'Work'), HOME];
+
+    const HOME_NEVER = [area('work', 'Work'), { ...HOME, activeHours: NEVER }];
+
+    // Work has one Task left, which is the card; the tap is the row under it.
+    const AREA_LAST = planState(
+      [done(WORK_FILE), WORK_REPLY, TAP],
+      planOf(['work-file', 'work-reply', 'tap']),
+      { areas: BOTH_AREAS },
+    );
+
+    const SMALL = { heading: 'Work is done for today', tally: '2 Tasks, 40 min', small: true };
+
+    const AREA_ANNOUNCEMENT = 'Work is done for today: 2 Tasks, 40 min.';
+
+    const DAY_ANNOUNCEMENT = 'Today is done: 4 Tasks, 1 h 35.';
+
+    const PLUMBER = task({
+      id: 'plumber',
+      title: 'Phone the plumber',
+      availableFrom: { date: TODAY, time: '18:00' },
+      estimateMinutes: 10,
+      createdAt: 14,
+    });
+
+    const UNTRIAGED = task({ id: 'x', title: 'X', importance: null, createdAt: 20 });
+
+    describe('B1 without a current Day plan', () => {
+      it("links to Today under the status line with Pick today's Tasks", async () => {
+        const { todayLinks, statusLine, topPick } = await setup();
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual(["Pick today's Tasks"]);
+
+        const link = must(todayLinks()[0]);
+
+        expect(
+          statusLine().compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(
+          link.compareDocumentPosition(must(topPick())) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      });
+
+      it.each<[string, DomainState]>([
+        ['is Available later today', domainState([PLUMBER])],
+        ['is in an Area that is not current', domainState([TAP], { areas: HOME_NEVER })],
+      ])('shows the line when the only Task that can be planned %s', async (_, state) => {
+        const { todayLinks, topPick } = await setup({ state });
+
+        expect(topPick()).toBeNull();
+        expect(todayLinks().map((a) => visibleText(a))).toEqual(["Pick today's Tasks"]);
+      });
+
+      it.each<[string, DomainState]>([
+        ['there is no Task', domainState([])],
+        ['the only Task waits for Triage', domainState([UNTRIAGED])],
+        ['the only Task is Available from another day', domainState([FLIGHTS])],
+      ])('shows no line when %s', async (_, state) => {
+        const { todayLinks, text } = await setup({ state });
+
+        expect(todayLinks()).toEqual([]);
+        expect(text()).not.toContain("Pick today's Tasks");
+      });
+
+      it('shows no line without state', async () => {
+        const { todayLinks } = await setup({ state: null, status: SyncStatus.Loading });
+
+        expect(todayLinks()).toEqual([]);
+      });
+
+      it('treats the Day plan of another day as none', async () => {
+        const stale = planState([DENTIST, MAIL], planOf(['mail'], 60, '2026-10-03'));
+        const { todayLinks, sectionNamed, topTitle, text } = await setup({ state: stale });
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual(["Pick today's Tasks"]);
+        expect(topTitle().textContent?.trim()).toBe('Call the dentist');
+        expect(sectionNamed("Not in today's plan")).toBeNull();
+        expect(text()).not.toContain('Today:');
+      });
+
+      it('has no plan texts anywhere, also after a Done', async () => {
+        const {
+          topButton,
+          press,
+          finishes,
+          sectionNamed,
+          text,
+          haptics,
+          statusLine,
+          pending,
+          settle,
+        } = await setup({ state: domainState([MAIL]) });
+
+        await press(topButton('Done'));
+        pending.set(pendingDone(MAIL));
+        await settle();
+
+        expect(finishes()).toEqual([]);
+        expect(sectionNamed("Not in today's plan")).toBeNull();
+        expect(text()).not.toContain('Today:');
+        expect(text()).not.toContain('is done');
+        expect(text()).not.toContain("today's plan");
+        expect(statusLine().textContent?.trim()).toBe('');
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('B2 the plan line', () => {
+      const tens = [0, 1, 2, 3].map((n) =>
+        task({ id: `t${n}`, title: `Task ${n}`, estimateMinutes: 10, createdAt: 30 + n }),
+      );
+      const [first, ...others] = tens;
+      const tasks = [done(MAIL), done(must(first)), ...others];
+      const ids = tasks.map((t) => t.id);
+
+      it('reads the Done count, the count and the total against the time, and links to Today', async () => {
+        const { todayLinks, statusLine, topPick } = await setup({
+          state: planState(tasks, planOf(ids, 60)),
+        });
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual([
+          'Today: 2 of 5 Tasks Done, 55 min of 1 h',
+        ]);
+
+        const link = must(todayLinks()[0]);
+
+        expect(
+          statusLine().compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(
+          link.compareDocumentPosition(must(topPick())) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      });
+
+      it('says how far the total is over the time', async () => {
+        const long = task({ id: 'long', title: 'Long one', estimateMinutes: 50, createdAt: 40 });
+        const short = task({ id: 'short', title: 'Short one', estimateMinutes: 20, createdAt: 41 });
+        const { todayLinks } = await setup({
+          state: planState([long, short], planOf(['long', 'short'], 60)),
+        });
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual([
+          'Today: 0 of 2 Tasks Done, 1 h 10 of 1 h, 10 min over',
+        ]);
+      });
+
+      it('reads no Tasks picked for an empty plan', async () => {
+        const { todayLinks } = await setup({ state: planState([DENTIST], planOf([], 60)) });
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual(['Today: no Tasks picked']);
+      });
+    });
+
+    describe('B3 what Now holds', () => {
+      const state = planState(
+        [INVOICE, DENTIST, PLANTS, FLIGHTS, REPORT],
+        planOf(['dentist', 'invoice', 'report']),
+        { links: [{ id: 'l1', taskId: 'report', blockerId: 'dentist' }] },
+      );
+
+      it('has only planned Tasks in the card and the rows, in the order of the plan', async () => {
+        const { topTitle, rankedHrefs } = await setup({ state });
+
+        expect(topTitle().textContent?.trim()).toBe('Call the dentist');
+        expect(rankedHrefs()).toEqual(['/tasks/invoice']);
+      });
+
+      it('has only planned Tasks in Waiting', async () => {
+        const { sectionNamed, click } = await setup({ state });
+        const waiting = must(sectionNamed('Waiting'));
+
+        await click(must(waiting.querySelector<HTMLButtonElement>('button.asys-section-header')));
+
+        expect(
+          Array.from(waiting.querySelectorAll('a.asys-task-row'), (a) => a.getAttribute('href')),
+        ).toEqual(['/tasks/report']);
+      });
+
+      it('counts only planned Tasks in Other Areas', async () => {
+        const unplanned = task({ id: 'attic', title: 'Clear the attic', areaId: 'home' });
+        const { root, text } = await setup({
+          state: planState([WORK_REPLY, TAP, unplanned], planOf(['work-reply', 'tap']), {
+            areas: HOME_NEVER,
+          }),
+        });
+
+        expect(
+          Array.from(root().querySelectorAll('button.now__other-area'), (b) => text(b)),
+        ).toEqual(['Home 1']);
+      });
+    });
+
+    describe("B4 Not in today's plan", () => {
+      const NAME = "Not in today's plan";
+
+      const summaryOf = (section: HTMLElement): string | null =>
+        section.querySelector('.asys-section-header__summary')?.textContent?.trim() ?? null;
+
+      const headerOf = (section: HTMLElement): HTMLButtonElement =>
+        must(section.querySelector<HTMLButtonElement>(':scope > button.asys-section-header'));
+
+      const linesOf = (section: HTMLElement) =>
+        Array.from(section.querySelectorAll<HTMLAnchorElement>('a.asys-task-row'), (a) => ({
+          href: a.getAttribute('href'),
+          waitingVariant: a.classList.contains('asys-task-row--waiting'),
+          reason: a.querySelector('.asys-task-row__reason-text')?.textContent?.trim(),
+          importance: a
+            .querySelector('asys-importance-label')
+            ?.textContent?.replace(/\s+/g, ' ')
+            .trim(),
+          estimate: a.querySelector('.asys-task-row__estimate')?.textContent?.trim(),
+          badge: a.querySelector('asys-status-badge')?.textContent?.trim() ?? null,
+        }));
+
+      it('comes after Waiting, closed, with its count', async () => {
+        const { sectionNamed } = await setup({
+          state: planState([DENTIST, PLUMBER, PLANTS, FLIGHTS], planOf(['dentist', 'plumber'])),
+        });
+        const outside = must(sectionNamed(NAME));
+
+        expect(
+          must(sectionNamed('Waiting')).compareDocumentPosition(outside) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(headerOf(outside).getAttribute('aria-expanded')).toBe('false');
+        expect(outside.querySelector('.asys-section-header__count')?.textContent?.trim()).toBe('2');
+        expect(
+          must(outside.querySelector<HTMLElement>('.asys-collapsible-section__body')).hidden,
+        ).toBe(true);
+      });
+
+      it('summarises one Overdue Task', async () => {
+        const { sectionNamed } = await setup({
+          state: planState([INVOICE, DENTIST, PLANTS], planOf(['dentist'])),
+        });
+
+        expect(summaryOf(must(sectionNamed(NAME)))).toBe('1 Overdue');
+      });
+
+      it('counts every Overdue Task outside the plan, a Blocked one included', async () => {
+        const { sectionNamed } = await setup({
+          state: planState([INVOICE, DENTIST, PLANTS, REPORT], planOf(['dentist']), {
+            links: [{ id: 'l1', taskId: 'report', blockerId: 'dentist' }],
+          }),
+        });
+
+        expect(summaryOf(must(sectionNamed(NAME)))).toBe('2 Overdue');
+      });
+
+      it('has no summary when none is Overdue, although a planned one is', async () => {
+        const { sectionNamed } = await setup({
+          state: planState([INVOICE, DENTIST, PLANTS], planOf(['invoice'])),
+        });
+        const outside = must(sectionNamed(NAME));
+
+        expect(summaryOf(outside)).toBeNull();
+      });
+
+      it('lists each Task as a Waiting row to the editor, its reason prefixed by its Area', async () => {
+        const late = task({
+          id: 'late',
+          title: 'Send the offer',
+          areaId: 'work',
+          due: { date: '2026-10-01' },
+          importance: Importance.High,
+          estimateMinutes: 45,
+          createdAt: 1,
+        });
+        const calm = task({
+          id: 'calm',
+          title: 'Sort the files',
+          areaId: 'work',
+          importance: Importance.Low,
+          estimateMinutes: 5,
+          createdAt: 2,
+        });
+        const { sectionNamed, click } = await setup({
+          state: planState([DENTIST, late, calm, PLANTS, FLIGHTS], planOf(['dentist']), {
+            areas: BOTH_AREAS,
+          }),
+        });
+        const outside = must(sectionNamed(NAME));
+
+        await click(headerOf(outside));
+
+        const lines = linesOf(outside);
+        const byHref = new Map(lines.map((line) => [line.href, line]));
+
+        expect(lines).toHaveLength(4);
+        expect(lines.every((line) => line.waitingVariant)).toBe(true);
+        expect(byHref.get('/tasks/late')).toEqual({
+          href: '/tasks/late',
+          waitingVariant: true,
+          reason: 'Work · Due Thu 1 Oct',
+          importance: expect.stringContaining('Importance: High'),
+          estimate: '45 min',
+          badge: 'Overdue',
+        });
+        expect(byHref.get('/tasks/calm')).toEqual({
+          href: '/tasks/calm',
+          waitingVariant: true,
+          reason: 'Work · No Due',
+          importance: expect.stringContaining('Importance: Low'),
+          estimate: '5 min',
+          badge: null,
+        });
+        expect(byHref.get('/tasks/plants')?.reason).toBe('No Due');
+        expect(byHref.get('/tasks/flights')?.reason).toBe('Available from Sat 10 Oct');
+      });
+
+      it('is absent when every Task is in the plan', async () => {
+        const { sectionNamed } = await setup({
+          state: planState([DENTIST, PLANTS, UNTRIAGED], planOf(['dentist', 'plants'])),
+        });
+
+        expect(sectionNamed(NAME)).toBeNull();
+      });
+    });
+
+    describe('B5 with nothing from the plan to show', () => {
+      it("says Nothing from today's plan right now and keeps the Inbox line", async () => {
+        const { messages, topPick, finishes, root } = await setup({
+          state: planState([PLUMBER, DENTIST, UNTRIAGED], planOf(['plumber'])),
+        });
+
+        expect(topPick()).toBeNull();
+        expect(finishes()).toEqual([]);
+        expect(messages()).toContain("Nothing from today's plan right now.");
+        expect(messages()).not.toContain('Nothing to do right now.');
+        expect(root().querySelector('p.now__text a[href="/inbox"]')?.textContent?.trim()).toBe(
+          '1 Task waits for Triage.',
+        );
+      });
+
+      it("says Today's plan is empty for an empty plan", async () => {
+        const { messages, finishes, root } = await setup({
+          state: planState([DENTIST, UNTRIAGED], planOf([])),
+        });
+
+        expect(finishes()).toEqual([]);
+        expect(messages()).toContain("Today's plan is empty.");
+        expect(messages()).not.toContain('Nothing to do right now.');
+        expect(messages()).not.toContain("Nothing from today's plan right now.");
+        expect(root().querySelector('p.now__text a[href="/inbox"]')?.textContent?.trim()).toBe(
+          '1 Task waits for Triage.',
+        );
+      });
+    });
+
+    describe('B6 the finished plan', () => {
+      it('shows the finish of the whole plan in place of the card, without animating', async () => {
+        const { finishes, finishValues, topPick, messages, haptics, text } = await setup({
+          state: ALL_DONE,
+        });
+
+        expect(topPick()).toBeNull();
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(text(must(finishes()[0]))).toContain('Today is done');
+        expect(text(must(finishes()[0]))).toContain('4 Tasks, 1 h 35');
+        expect(messages()).not.toContain("Nothing from today's plan right now.");
+        expect(messages()).not.toContain('Nothing to do right now.');
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+        expect(haptics.tick).not.toHaveBeenCalled();
+      });
+
+      it('links to Today with Pick more Tasks as a Secondary Button, and hides the plan line', async () => {
+        const { finishes, todayLinks, text } = await setup({ state: ALL_DONE });
+        const link = must(todayLinks()[0]);
+
+        expect(todayLinks()).toHaveLength(1);
+        expect(visibleText(link)).toBe('Pick more Tasks');
+        expect(link.classList.contains('asys-button')).toBe(true);
+        expect(link.classList.contains('asys-button--secondary')).toBe(true);
+        expect(
+          must(finishes()[0]).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(text()).not.toContain('Today:');
+      });
+
+      it('does not depend on the Current Area', async () => {
+        const { finishValues } = await setup({
+          state: planState(
+            [done(WORK_FILE), done(WORK_REPLY), DENTIST],
+            planOf(['work-file', 'work-reply']),
+            { areas: [{ ...area('work', 'Work'), activeHours: NEVER }, HOME] },
+          ),
+        });
+
+        expect(finishValues()).toEqual([
+          { heading: 'Today is done', tally: '2 Tasks, 40 min', small: false, celebrate: false },
+        ]);
+      });
+
+      it('stays for the rest of the day', async () => {
+        const { finishValues, clockNow, settle, haptics } = await setup({ state: ALL_DONE });
+
+        // 23:59 in Amsterdam on the same day.
+        clockNow.set(Date.parse('2026-10-04T21:59:00.000Z') as Instant);
+        await settle();
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, DomainState]>([
+        ['is on the card', LAST_ONE],
+        ['waits', planState([done(DENTIST), PLUMBER], planOf(['dentist', 'plumber']))],
+        [
+          'is in an Area that is not current',
+          planState([done(WORK_FILE), TAP], planOf(['work-file', 'tap']), { areas: HOME_NEVER }),
+        ],
+      ])('does not say the day is done while an Open Task %s', async (_, state) => {
+        const { finishes, text } = await setup({ state });
+
+        expect(finishes()).toEqual([]);
+        expect(text()).not.toContain('Today is done');
+        expect(text()).not.toContain('Pick more Tasks');
+      });
+    });
+
+    describe('B7 the Done that finishes the day', () => {
+      it('celebrates once, vibrates once and announces it', async () => {
+        const { topButton, press, finishValues, haptics, announcement, text, topPick, settle } =
+          await setup({ state: LAST_ONE });
+
+        await press(topButton('Done'));
+        await settle();
+
+        expect(topPick()).toBeNull();
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: true }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+        expect(text(announcement())).toBe(DAY_ANNOUNCEMENT);
+      });
+
+      it('appears after the exit of the card', async () => {
+        const { topButton, press, finishes, finishValues, motion, topPick, settle, haptics } =
+          await setup({ state: LAST_ONE, allowed: true, hold: true });
+
+        await press(topButton('Done'));
+
+        expect(topPick()).not.toBeNull();
+        expect(finishes()).toEqual([]);
+        expect(must(motion.plays[0]).keyframes).toEqual(EXIT_KEYFRAMES);
+
+        motion.release();
+        await settle();
+
+        expect(topPick()).toBeNull();
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: true }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows it without celebrating when that window was claimed already', async () => {
+        const { finishValues, haptics } = await setup({
+          state: ALL_DONE,
+          pending: pendingDone(MAIL),
+          claimed: ['window-mail'],
+        });
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, PendingUndo]>([
+        ['a Drop', { ...pendingDone(PLANTS), kind: UndoKind.Drop }],
+        ['a Triage', { ...pendingDone(PLANTS), kind: UndoKind.Triage }],
+        ['the Done of a Task outside the plan', pendingDone(PLANTS)],
+      ])('does not celebrate while the Undo window holds %s', async (_, pending) => {
+        const { finishValues, haptics } = await setup({ state: ALL_DONE, pending });
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('B8 the Done that finishes one Area', () => {
+      it('shows a small finish above the next card, ticks and announces it', async () => {
+        const { topButton, press, finishes, finishValues, haptics, announcement, text, topTitle } =
+          await setup({ state: AREA_LAST });
+
+        expect(finishes()).toEqual([]);
+
+        await press(topButton('Done'));
+
+        expect(topTitle().textContent?.trim()).toBe('Fix the tap');
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: true }]);
+        expect(
+          must(finishes()[0]).compareDocumentPosition(topTitle()) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(must(finishes()[0]).contains(topTitle())).toBe(false);
+        expect(haptics.tick).toHaveBeenCalledTimes(1);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+        expect(text(announcement())).toBe(AREA_ANNOUNCEMENT);
+      });
+
+      it('keeps the plan line and Today is not done', async () => {
+        const { topButton, press, todayLinks, text } = await setup({ state: AREA_LAST });
+
+        await press(topButton('Done'));
+
+        expect(todayLinks().map((a) => visibleText(a))).toEqual([
+          'Today: 2 of 3 Tasks Done, 1 h of 2 h',
+        ]);
+        expect(text()).not.toContain('Today is done');
+      });
+
+      it('shows it above the text when no card follows', async () => {
+        const { topButton, press, finishes, finishValues, topPick, root, messages } = await setup({
+          state: planState(
+            [done(WORK_FILE), WORK_REPLY, TAP],
+            planOf(['work-file', 'work-reply', 'tap']),
+            { areas: HOME_NEVER },
+          ),
+        });
+
+        await press(topButton('Done'));
+
+        expect(topPick()).toBeNull();
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: true }]);
+        expect(messages()).toContain("Nothing from today's plan right now.");
+        expect(
+          must(finishes()[0]).compareDocumentPosition(must(root().querySelector('p.now__text'))) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      });
+
+      it('shows it without celebrating when that window was claimed already', async () => {
+        const { finishValues, haptics } = await setup({
+          state: planState(
+            [done(WORK_FILE), done(WORK_REPLY), TAP],
+            planOf(['work-file', 'work-reply', 'tap']),
+            { areas: BOTH_AREAS },
+          ),
+          pending: pendingDone(WORK_REPLY),
+          claimed: ['window-work-reply'],
+        });
+
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: false }]);
+        expect(haptics.tick).not.toHaveBeenCalled();
+      });
+
+      it('goes when the Undo window ends', async () => {
+        const { topButton, press, finishes, pending, settle, topTitle } = await setup({
+          state: AREA_LAST,
+        });
+
+        await press(topButton('Done'));
+        pending.set(null);
+        await settle();
+
+        expect(finishes()).toEqual([]);
+        expect(topTitle().textContent?.trim()).toBe('Fix the tap');
+      });
+
+      it.each([UndoKind.Triage, UndoKind.Drop])(
+        'goes when a %s takes the place of its Done',
+        async (kind) => {
+          const { topButton, press, finishes, pending, settle } = await setup({
+            state: AREA_LAST,
+          });
+
+          await press(topButton('Done'));
+
+          expect(finishes()).toHaveLength(1);
+
+          pending.set({ ...pendingDone(PLANTS), kind });
+          await settle();
+
+          expect(finishes()).toEqual([]);
+        },
+      );
+
+      it('makes way for the finish of the day at the next Done', async () => {
+        const { topButton, press, finishValues, haptics, settle } = await setup({
+          state: AREA_LAST,
+        });
+
+        await press(topButton('Done'));
+        await press(topButton('Done'));
+        await settle();
+
+        expect(finishValues()).toEqual([
+          { heading: 'Today is done', tally: '3 Tasks, 1 h', small: false, celebrate: true },
+        ]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+      });
+
+      it('is not shown once the window is over', async () => {
+        const { finishes } = await setup({
+          state: planState(
+            [done(WORK_FILE), done(WORK_REPLY), TAP],
+            planOf(['work-file', 'work-reply', 'tap']),
+            { areas: BOTH_AREAS },
+          ),
+        });
+
+        expect(finishes()).toEqual([]);
+      });
+    });
+
+    describe('B9 a Done made in the Task editor', () => {
+      it('celebrates the finished day on arrival', async () => {
+        const { finishValues, haptics, announcement, text } = await setup({
+          state: ALL_DONE,
+          pending: pendingDone(MAIL),
+        });
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: true }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+        expect(text(announcement())).toBe(DAY_ANNOUNCEMENT);
+      });
+
+      it('celebrates a finished Area on arrival', async () => {
+        const { finishValues, haptics, announcement, text } = await setup({
+          state: planState(
+            [done(WORK_FILE), done(WORK_REPLY), TAP],
+            planOf(['work-file', 'work-reply', 'tap']),
+            { areas: BOTH_AREAS },
+          ),
+          pending: pendingDone(WORK_REPLY),
+        });
+
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: true }]);
+        expect(haptics.tick).toHaveBeenCalledTimes(1);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+        expect(text(announcement())).toBe(AREA_ANNOUNCEMENT);
+      });
+    });
+
+    describe('B10 Undo', () => {
+      it('removes the finish of the day and brings back the card', async () => {
+        const { topButton, press, undo, finishes, topTitle, todayLinks, announcement, text } =
+          await setup({ state: LAST_ONE });
+
+        await press(topButton('Done'));
+        await undo(LAST_ONE, 'mail');
+
+        expect(finishes()).toEqual([]);
+        expect(text(announcement())).toBe('');
+        expect(topTitle().textContent?.trim()).toBe('Answer the mail');
+        expect(todayLinks().map((a) => visibleText(a))).toEqual([
+          'Today: 3 of 4 Tasks Done, 1 h 35 of 2 h',
+        ]);
+      });
+
+      it('celebrates again when the Task is Done again', async () => {
+        const { topButton, press, undo, finishValues, haptics, announcement, text, settle } =
+          await setup({ state: LAST_ONE });
+
+        await press(topButton('Done'));
+        await undo(LAST_ONE, 'mail');
+        await press(topButton('Done'));
+        await settle();
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: true }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(2);
+        expect(text(announcement())).toBe(DAY_ANNOUNCEMENT);
+      });
+
+      it('takes the announcement back when the Done was not applied', async () => {
+        const { topButton, press, refuse, finishes, announcement, text } = await setup({
+          state: LAST_ONE,
+        });
+
+        await press(topButton('Done'));
+        await refuse(LAST_ONE, 'mail');
+
+        expect(finishes()).toEqual([]);
+        expect(text(announcement())).toBe('');
+      });
+
+      it('removes the small finish, and celebrates again when Done again', async () => {
+        const {
+          topButton,
+          press,
+          undo,
+          finishes,
+          finishValues,
+          topTitle,
+          haptics,
+          announcement,
+          text,
+        } = await setup({ state: AREA_LAST });
+
+        await press(topButton('Done'));
+        await undo(AREA_LAST, 'work-reply');
+
+        expect(finishes()).toEqual([]);
+        expect(topTitle().textContent?.trim()).toBe('Reply to Sam');
+        expect(text(announcement())).toBe('');
+
+        await press(topButton('Done'));
+
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: true }]);
+        expect(haptics.tick).toHaveBeenCalledTimes(2);
+        expect(text(announcement())).toBe(AREA_ANNOUNCEMENT);
+      });
+
+      it('keeps what was celebrated when a Triage is undone', async () => {
+        const { undo, dayFinishes } = await setup({ state: LAST_ONE });
+
+        dayFinishes.claim('window-mail');
+        await undo(LAST_ONE, 'plants', UndoKind.Triage);
+
+        expect(dayFinishes.claim('window-mail')).toBe(false);
+      });
+    });
+
+    describe('B11 leaving Now and coming back within the window', () => {
+      it('shows the finish of the day without animating or vibrating again', async () => {
+        const { topButton, press, comeBack, finishValues, haptics, settle } = await setup({
+          state: LAST_ONE,
+        });
+
+        await press(topButton('Done'));
+        await settle();
+        await comeBack();
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+      });
+
+      it('shows the small finish without animating or vibrating again', async () => {
+        const { topButton, press, comeBack, finishValues, haptics } = await setup({
+          state: AREA_LAST,
+        });
+
+        await press(topButton('Done'));
+        await comeBack();
+
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: false }]);
+        expect(haptics.tick).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not celebrate again for an Undo that came before the last Done', async () => {
+        const { topButton, press, undo, comeBack, finishValues, haptics, settle } = await setup({
+          state: LAST_ONE,
+        });
+
+        await press(topButton('Done'));
+        await undo(LAST_ONE, 'mail');
+        await press(topButton('Done'));
+        await settle();
+        await comeBack();
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: false }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe('B12 focus after Done on the last Task', () => {
+      it('goes to Undo for a keyboard Done', async () => {
+        const { topButton, undoWindow, heading, finishes, settle } = await setup({
+          state: LAST_ONE,
+          allowed: true,
+        });
+
+        must(topButton('Done')).click();
+        await settle();
+
+        expect(finishes()).toHaveLength(1);
+        expect(undoWindow.requestFocus).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).not.toBe(heading());
+      });
+
+      it('goes to the heading for a pointer Done', async () => {
+        const { topButton, press, undoWindow, heading, settle } = await setup({
+          state: LAST_ONE,
+          allowed: true,
+        });
+
+        await press(topButton('Done'));
+        await settle();
+
+        expect(undoWindow.requestFocus).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(heading());
+      });
+
+      it('goes to the heading for a swipe Done', async () => {
+        const { swipeEnd, heading, settle } = await setup({ state: LAST_ONE, allowed: true });
+
+        await swipeEnd('mail');
+        await settle();
+
+        expect(document.activeElement).toBe(heading());
+      });
+    });
+
+    describe('B13 a Day plan that was not saved', () => {
+      it("shows the saver's message in the status line, until it is empty again", async () => {
+        const { saverMessage, statusLine, text, settle } = await setup({ state: LAST_ONE });
+
+        saverMessage.set('The Day plan was not saved.');
+        await settle();
+
+        expect(text(statusLine())).toBe('The Day plan was not saved.');
+
+        saverMessage.set('');
+        await settle();
+
+        expect(text(statusLine())).toBe('');
+      });
+
+      it('gives way to the next Done, so it hides nothing that comes later', async () => {
+        const { saverMessage, statusLine, text, settle, topButton, press } = await setup({
+          state: LAST_ONE,
+        });
+
+        saverMessage.set('The Day plan was not saved.');
+        await settle();
+        await press(topButton('Done'));
+
+        expect(text(statusLine())).toBe('');
+      });
+    });
+
+    describe('B14 a swipe Done', () => {
+      it('that finishes the plan celebrates like the button', async () => {
+        const { swipeEnd, finishValues, haptics, announcement, text, settle } = await setup({
+          state: LAST_ONE,
+        });
+
+        await swipeEnd('mail');
+        await settle();
+
+        expect(finishValues()).toEqual([{ ...BIG, celebrate: true }]);
+        expect(haptics.celebrate).toHaveBeenCalledTimes(1);
+        expect(text(announcement())).toBe(DAY_ANNOUNCEMENT);
+      });
+
+      it('on a row that finishes an Area celebrates like the button', async () => {
+        const state = planState(
+          [done(WORK_FILE), TAP, WORK_REPLY],
+          planOf(['work-file', 'tap', 'work-reply']),
+          { areas: BOTH_AREAS },
+        );
+        const { swipeEnd, finishValues, haptics, announcement, text, topTitle, settle } =
+          await setup({ state });
+
+        expect(topTitle().textContent?.trim()).toBe('Fix the tap');
+
+        await swipeEnd('work-reply');
+        await settle();
+
+        expect(finishValues()).toEqual([{ ...SMALL, celebrate: true }]);
+        expect(haptics.tick).toHaveBeenCalledTimes(1);
+        expect(haptics.celebrate).not.toHaveBeenCalled();
+        expect(text(announcement())).toBe(AREA_ANNOUNCEMENT);
       });
     });
   });

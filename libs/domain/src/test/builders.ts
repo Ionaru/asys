@@ -58,7 +58,7 @@ export const aState = (partial: Partial<DomainState> = {}): DomainState => {
     links: [],
     areas: [],
     reviewItems: [],
-    settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+    settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
     ...partial,
   };
 };
@@ -82,7 +82,7 @@ export const aReviewItem = (
 export const AMS = 'Europe/Amsterdam';
 
 /** The Settings every scenario test runs with. */
-export const AMS_SETTINGS: Settings = { timeZone: AMS, urgencyWindowDays: 2 };
+export const AMS_SETTINGS: Settings = { timeZone: AMS, urgencyWindowDays: 2, dayPlan: null };
 
 /** The Tasks that currently block `task`, as the ids of its BlockedBy reason (empty when it is not Blocked). */
 export const blockerIdsOf = (

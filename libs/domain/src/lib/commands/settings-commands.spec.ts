@@ -9,7 +9,9 @@ const now = Date.parse('2026-10-14T08:00:00.000Z');
 
 const rejected = (reason: RejectedReason) => ({ _tag: TransitionResultTag.Rejected, reason });
 
-const state = aState({ settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 } });
+const state = aState({
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
+});
 
 describe('setTimeZone', () => {
   it('replaces the time zone and keeps the urgency window', () => {
@@ -21,7 +23,7 @@ describe('setTimeZone', () => {
         {
           entity: ChangeEntity.Settings,
           op: ChangeOp.Put,
-          after: { timeZone: 'America/New_York', urgencyWindowDays: 2 },
+          after: { timeZone: 'America/New_York', urgencyWindowDays: 2, dayPlan: null },
         },
       ],
     });
@@ -43,7 +45,7 @@ describe('setTimeZone', () => {
         {
           entity: ChangeEntity.Settings,
           op: ChangeOp.Put,
-          after: { timeZone: 'UTC', urgencyWindowDays: 2 },
+          after: { timeZone: 'UTC', urgencyWindowDays: 2, dayPlan: null },
         },
       ],
     });
@@ -64,7 +66,7 @@ describe('setUrgencyWindow', () => {
         {
           entity: ChangeEntity.Settings,
           op: ChangeOp.Put,
-          after: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: days },
+          after: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: days, dayPlan: null },
         },
       ],
     });
@@ -80,6 +82,43 @@ describe('setUrgencyWindow', () => {
     expect(setUrgencyWindow(state, { _tag: CommandTag.SetUrgencyWindow, days: 2 }, now)).toEqual({
       _tag: TransitionResultTag.Applied,
       changes: [],
+    });
+  });
+});
+
+describe('the Day plan under the other Settings commands', () => {
+  const dayPlan = {
+    date: '2026-10-14',
+    minutes: 60,
+    items: [{ taskId: 'a', loggedMinutes: 5 }],
+  };
+  const planned = aState({
+    settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan },
+  });
+
+  it('is kept by setTimeZone', () => {
+    expect(setTimeZone(planned, { _tag: CommandTag.SetTimeZone, timeZone: 'UTC' }, now)).toEqual({
+      _tag: TransitionResultTag.Applied,
+      changes: [
+        {
+          entity: ChangeEntity.Settings,
+          op: ChangeOp.Put,
+          after: { timeZone: 'UTC', urgencyWindowDays: 2, dayPlan },
+        },
+      ],
+    });
+  });
+
+  it('is kept by setUrgencyWindow', () => {
+    expect(setUrgencyWindow(planned, { _tag: CommandTag.SetUrgencyWindow, days: 5 }, now)).toEqual({
+      _tag: TransitionResultTag.Applied,
+      changes: [
+        {
+          entity: ChangeEntity.Settings,
+          op: ChangeOp.Put,
+          after: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 5, dayPlan },
+        },
+      ],
     });
   });
 });

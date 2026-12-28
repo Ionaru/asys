@@ -6,14 +6,16 @@ import {
   TaskKind,
   TaskStatus,
   type BlockerLink,
+  type DayPlan,
   type ReviewItem,
   type Task,
 } from '@asys/domain';
 import { assert, layer } from '@effect/vitest';
+import { eq } from 'drizzle-orm';
 import { Deferred, Effect, Fiber } from 'effect';
 import { Db, appDatabase } from '../db/database';
 import { linkToRow, reviewItemToRow, rowToArea, taskToRow } from '../db/mappers';
-import { areas, reviewItems, taskBlockers, tasks } from '../db/schema';
+import { areas, reviewItems, settings, taskBlockers, tasks } from '../db/schema';
 import { withOwner } from '../db/with-owner';
 import { newOwner, removeOwner } from '../test/owners';
 import { appendChanges, lockCounter } from './change-log';
@@ -98,8 +100,69 @@ layer(appDatabase())('readSnapshot', (it) => {
       assert.deepStrictEqual(snapshot.settings, {
         timeZone: 'Europe/Amsterdam',
         urgencyWindowDays: 2,
+        dayPlan: null,
       });
       assert.strictEqual(snapshot.seq, 0);
+    }),
+  );
+
+  it.effect('holds the Done Tasks of the stored Day plan, without their blocker links', () =>
+    Effect.gen(function* () {
+      const owner = yield* newOwner();
+      const open = task(TaskStatus.Open);
+      const donePlanned = task(TaskStatus.Done);
+      const doneOutside = task(TaskStatus.Done);
+      const droppedPlanned = task(TaskStatus.Dropped);
+      const ofOpen: BlockerLink = { id: randomUUID(), taskId: open.id, blockerId: donePlanned.id };
+      const ofDone: BlockerLink = { id: randomUUID(), taskId: donePlanned.id, blockerId: open.id };
+      const dayPlan: DayPlan = {
+        date: '2026-10-14',
+        minutes: 60,
+        items: [donePlanned, droppedPlanned, open].map((t) => ({ taskId: t.id, loggedMinutes: 0 })),
+      };
+      yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          yield* db
+            .insert(tasks)
+            .values(
+              [open, donePlanned, doneOutside, droppedPlanned].map((t) => taskToRow(owner, t)),
+            );
+          yield* db.insert(taskBlockers).values([ofOpen, ofDone].map((l) => linkToRow(owner, l)));
+          yield* db.update(settings).set({ dayPlan }).where(eq(settings.ownerId, owner));
+        }),
+      );
+
+      const snapshot = yield* readSnapshot(owner);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(byId(snapshot.tasks), byId([open, donePlanned]));
+      assert.deepStrictEqual(snapshot.blockers, [ofOpen]);
+      assert.deepStrictEqual(snapshot.settings.dayPlan, dayPlan);
+    }),
+  );
+
+  it.effect('reads a stored Day plan without items', () =>
+    Effect.gen(function* () {
+      const owner = yield* newOwner();
+      const open = task(TaskStatus.Open);
+      const done = task(TaskStatus.Done);
+      const dayPlan: DayPlan = { date: '2026-10-14', minutes: 60, items: [] };
+      yield* withOwner(
+        owner,
+        Effect.gen(function* () {
+          const db = yield* Db;
+          yield* db.insert(tasks).values([open, done].map((t) => taskToRow(owner, t)));
+          yield* db.update(settings).set({ dayPlan }).where(eq(settings.ownerId, owner));
+        }),
+      );
+
+      const snapshot = yield* readSnapshot(owner);
+
+      yield* removeOwner(owner);
+      assert.deepStrictEqual(snapshot.tasks, [open]);
+      assert.deepStrictEqual(snapshot.settings.dayPlan, dayPlan);
     }),
   );
 

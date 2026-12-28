@@ -36,6 +36,8 @@ const rejectedMessage = (reason: RejectedReason): string => {
       return 'ASYS does not know that time zone.';
     case RejectedReason.InvalidUrgencyWindow:
       return 'Use 1 to 14 days.';
+    case RejectedReason.InvalidDayPlan:
+      return 'Check the time for today.';
     case RejectedReason.DuplicateId:
     case RejectedReason.InvalidNotes:
     case RejectedReason.InvalidPrivacy:

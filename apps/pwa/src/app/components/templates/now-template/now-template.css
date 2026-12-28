@@ -19,10 +19,6 @@ asys-screen-header {
   list-style: none;
 }
 
-.now__list--waiting {
-  margin: 0;
-}
-
 .now__top-swipe {
   border-radius: var(--radius-lg);
 }
@@ -40,6 +36,14 @@ asys-screen-header {
 }
 
 .now__text {
+  margin: 0 0 var(--space-3);
+}
+
+.now__plan {
+  margin: 0 0 var(--space-3);
+}
+
+.now__area-finish {
   margin: 0 0 var(--space-3);
 }
 

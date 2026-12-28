@@ -17,8 +17,11 @@ import {
   CommandTag,
   type DomainState,
   explainTask,
+  Importance,
   inboxTasks,
   openReviewItems,
+  plannedTasks,
+  summariseDayPlan,
   type Task,
   TaskExplanationTag,
   TaskStatus,
@@ -28,8 +31,9 @@ import {
 import { CommandOutcomeTag } from '../../core/api/data-api';
 import { byAreaName } from '../../core/data/area-order';
 import { CommandAttempts } from '../../core/data/command-attempts';
-import { DataStore, SyncStatus, zoneOrUtc } from '../../core/data/data-store';
+import { DataStore, SyncStatus } from '../../core/data/data-store';
 import { outcomeMessage } from '../../core/data/outcome-message';
+import { withReadableZone, zoneOrUtc } from '../../core/data/readable-zone';
 import { TaskBlockerActions } from '../../core/data/task-blocker-actions';
 import {
   buildSavePatch,
@@ -46,7 +50,11 @@ import {
   type InboxReview,
   InboxTemplate,
 } from '../../components/templates/inbox-template/inbox-template';
-import type { AreaChoice, TriageReason } from '../../components/organisms/triage-card/triage-card';
+import type {
+  AreaChoice,
+  TriageDayPlan,
+  TriageReason,
+} from '../../components/organisms/triage-card/triage-card';
 import { importanceWord } from '../../components/support/importance-word';
 import { reviewCopy } from './review-copy';
 import { triageCommand } from './triage-command';
@@ -103,6 +111,9 @@ const areaChoices = (state: DomainState): readonly AreaChoice[] =>
       [blockerAdding]="blockers.adding()"
       [blockersBusy]="cardBusy()"
       [(blockerFilter)]="blockers.filter"
+      [todayPlan]="todayPlan()"
+      [addToToday]="addToToday()"
+      (addToTodayChange)="tickAddToToday($event)"
       [draft]="draft()"
       (draftChange)="draftChange($event)"
       (retry)="dataStore.refresh()"
@@ -143,6 +154,9 @@ export class Inbox {
 
   /** The fields the person changed on each card in this visit, by Task id. */
   readonly #changes = signal<ReadonlyMap<string, Partial<TaskDraft>>>(NO_CHANGES);
+
+  /** The Tasks whose card has Add to today ticked in this visit. */
+  readonly #tickedIds = signal<ReadonlySet<string>>(NO_IDS);
 
   protected readonly inbox = computed<readonly Task[]>(() => {
     const state = this.dataStore.state();
@@ -280,7 +294,7 @@ export class Inbox {
       preview,
       tasks,
       state.links,
-      { ...state.settings, timeZone: zoneOrUtc(state.settings.timeZone) },
+      withReadableZone(state).settings,
       this.#clock.now(),
     );
 
@@ -288,6 +302,59 @@ export class Inbox {
       explanation._tag === TaskExplanationTag.Waiting
       ? { importance: explanation.reason.importance, text: explanation.reasonText }
       : null;
+  });
+
+  /**
+   * Today's Day plan with the card's Estimate counted in; null without a plan, or while the card's
+   * Available from is after today.
+   */
+  protected readonly todayPlan = computed<TriageDayPlan | null>(() => {
+    const plan = this.dataStore.dayPlan();
+    const summary = this.dataStore.planSummary();
+    const state = this.dataStore.state();
+    const task = this.#task();
+    const draft = this.#previewDraft();
+    const { availableFrom, estimateMinutes } = draft;
+
+    if (
+      plan === null ||
+      summary === null ||
+      state === null ||
+      task === null ||
+      (availableFrom !== null && availableFrom.date > this.today())
+    ) {
+      return null;
+    }
+
+    if (estimateMinutes === null) {
+      return { total: summary.minutes, minutes: plan.minutes };
+    }
+
+    // As the plan would be with the card's Task in it, whose blockers come along.
+    const preview = previewTask(task, {
+      ...draft,
+      importance: draft.importance ?? Importance.Normal,
+    });
+    const planned = plannedTasks(
+      {
+        ...withReadableZone(state),
+        tasks: state.tasks.map((other) => (other.id === preview.id ? preview : other)),
+      },
+      this.#clock.now(),
+      [...plan.items.map((item) => item.taskId), task.id],
+    );
+
+    // A Task that waits for one that cannot be done today cannot be planned either.
+    return planned.some((entry) => entry.task.id === task.id)
+      ? { total: summariseDayPlan(planned, state.areas).minutes, minutes: plan.minutes }
+      : null;
+  });
+
+  /** Whether the card has Add to today ticked. */
+  protected readonly addToToday = computed(() => {
+    const id = this.#task()?.id;
+
+    return id !== undefined && this.#tickedIds().has(id);
   });
 
   /** A send for the card's Task is in flight or awaits the server. */
@@ -326,6 +393,26 @@ export class Inbox {
     );
   }
 
+  protected tickAddToToday(ticked: boolean): void {
+    const id = this.#task()?.id;
+
+    if (id === undefined) {
+      return;
+    }
+
+    this.#tickedIds.update((ids) => {
+      const next = new Set(ids);
+
+      if (ticked) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+
+      return next;
+    });
+  }
+
   /** Holds the Triage through the Undo window, or counts a refused tap while a field is missing. */
   protected triage(taskId: string): void {
     const task = this.#task();
@@ -334,7 +421,8 @@ export class Inbox {
       return;
     }
 
-    const command = triageCommand(task, this.draft());
+    const joinsToday = this.addToToday() && this.todayPlan() !== null;
+    const command = triageCommand(task, this.draft(), joinsToday ? this.today() : undefined);
     const reason = this.reason();
 
     if (command === null || reason === null) {

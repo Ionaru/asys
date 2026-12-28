@@ -24,6 +24,7 @@ import {
 // @asys/domain path alias, so the enum values below are literal tuples.
 import type {
   ActiveHours,
+  DayPlan,
   ChangeEntity,
   ChangeOp,
   Importance,
@@ -96,6 +97,7 @@ export const settings = pgTable.withRLS(
     ownerId: ownerId(),
     timeZone: text('time_zone').notNull(),
     urgencyWindowDays: integer('urgency_window_days').notNull(),
+    dayPlan: jsonb('day_plan').$type<DayPlan>(),
   },
   (t) => [
     primaryKey({ name: 'settings_pkey', columns: [t.ownerId] }),

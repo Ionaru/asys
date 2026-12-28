@@ -4,7 +4,7 @@ import { CommandTag, type Command } from '@asys/domain';
 import { Schema } from 'effect';
 import { ActiveHoursSchema } from './entities';
 import { ImportanceSchema, PaletteSchema, PrivacySchema, TaskStatusSchema } from './enums';
-import { DateSpecSchema, TextSchema, UuidSchema } from './primitives';
+import { DateSpecSchema, LocalDateSchema, TextSchema, UuidSchema } from './primitives';
 
 /*
  * Numbers the domain validates itself are Finite here, so a fraction reaches the domain and gets its
@@ -61,6 +61,7 @@ export const CommandSchema = Schema.Union([
     notes: Schema.optionalKey(TextSchema),
     availableFrom: Schema.optionalKey(Schema.NullOr(DateSpecSchema)),
     due: Schema.optionalKey(Schema.NullOr(DateSpecSchema)),
+    addToDayPlan: Schema.optionalKey(LocalDateSchema),
     expect: Schema.optionalKey(ExpectationSchema),
   }),
   command(CommandTag.EditTask, {
@@ -121,6 +122,12 @@ export const CommandSchema = Schema.Union([
     idempotencyKey: UuidSchema,
     reviewItemId: UuidSchema,
   }),
+  command(CommandTag.SetDayPlan, {
+    idempotencyKey: UuidSchema,
+    date: LocalDateSchema,
+    minutes: Schema.Finite,
+    taskIds: Schema.Array(UuidSchema),
+  }),
 ])
   .annotate({ identifier: 'Command' })
   .pipe(Schema.toTaggedUnion('_tag'));
@@ -142,6 +149,7 @@ export const commandMeta: { readonly [T in CommandTag]: { readonly offline: bool
   [CommandTag.SetTimeZone]: { offline: false },
   [CommandTag.SetUrgencyWindow]: { offline: false },
   [CommandTag.ResolveReviewItem]: { offline: false },
+  [CommandTag.SetDayPlan]: { offline: true },
 };
 
 export const toDomainCommand = (request: CommandRequest): Command => {

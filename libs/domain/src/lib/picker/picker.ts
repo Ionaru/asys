@@ -8,12 +8,12 @@ import {
   isInInbox,
   isOverdue,
   deadlineIndex,
-  Importance,
   TaskStatus,
   type BlockerLink,
   type Task,
 } from '../task';
 import { addCalendarDays, toLocalDateTime, type Instant } from '../time';
+import { compareCreated, compareRanked } from './compare-ranked';
 import { exclusionReasons, reasonOf } from './reasons';
 import { reasonTextOn } from './reason-text';
 import type { ExclusionReason, Reason } from './reason-types';
@@ -57,32 +57,6 @@ export interface PickResult {
   readonly otherAreas: readonly OtherArea[];
 }
 
-const IMPORTANCE_ORDER: Readonly<Record<Importance, number>> = {
-  [Importance.High]: 0,
-  [Importance.Normal]: 1,
-  [Importance.Low]: 2,
-};
-
-const compareCreated = (a: Task, b: Task): number => {
-  return a.createdAt - b.createdAt || compareCodeUnits(a.id, b.id);
-};
-
-const compareRanked = (a: RankedTask, b: RankedTask): number => {
-  if (a.reason.overdue !== b.reason.overdue) return a.reason.overdue ? -1 : 1;
-  if (a.reason.urgent !== b.reason.urgent) return a.reason.urgent ? -1 : 1;
-  const byImportance =
-    IMPORTANCE_ORDER[a.reason.importance] - IMPORTANCE_ORDER[b.reason.importance];
-  if (byImportance !== 0) return byImportance;
-  const x = a.reason.latestStart;
-  const y = b.reason.latestStart;
-  if (x !== y) {
-    if (x === null) return 1;
-    if (y === null) return -1;
-    return x - y;
-  }
-  return compareCreated(a.task, b.task);
-};
-
 // Derives a value on first use and keeps it. A value that throws is not kept, so it throws again.
 const lazily = <T>(derive: () => T): (() => T) => {
   let derived: { readonly value: T } | undefined;
@@ -92,6 +66,10 @@ const lazily = <T>(derive: () => T): (() => T) => {
   };
 };
 
+/**
+ * Ranks the Available Tasks and explains the others. With `only`, Tasks outside it are left out of
+ * every list, and still block and pass on their Due.
+ */
 export const pick = (
   tasks: readonly Task[],
   links: readonly BlockerLink[],
@@ -99,6 +77,7 @@ export const pick = (
   settings: Settings,
   now: Instant,
   currentAreaIds?: readonly string[],
+  only?: ReadonlySet<string>,
 ): PickResult => {
   const tz = settings.timeZone;
   // Derived at the first Task that needs them, because a Task that needs no conversion must not
@@ -128,6 +107,7 @@ export const pick = (
   const waiting: WaitingTask[] = [];
   const counts = new Map<string, { area: Area; count: number; overdue: number }>();
   for (const task of tasks) {
+    if (only !== undefined && !only.has(task.id)) continue;
     if (isAvailable(task, tasks, links, now, tz)) {
       const outside = outsideArea(task);
       if (outside !== undefined) {

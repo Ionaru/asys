@@ -43,7 +43,7 @@ Every domain write goes through `POST /v1/commands`. Never add a bespoke mutatio
    - In `commands.spec.ts`, append a fixture to `requests` (at the end, so the `at(n)` indexes stay valid), plus its `uuidFields` and `textFields` rows. If its `commandMeta` is `{ offline: true }`, add the tag to the `offline` array, or "marks X as offline: false" fails.
    - In `openapi-components.spec.ts`, add it to `commandMembers` and raise `toHaveLength(N)`.
    - Raise the count in test titles and in `libs/contract/README.md`.
-   - Find every count with `grep -rnwE '13|thirteen' libs/domain/src/lib/commands libs/contract/src/lib libs/contract/README.md`. The count was 13 at the end of slice 1.
+   - Find every count with `grep -rnwE '13|thirteen' libs/domain/src/lib/commands libs/contract/src/lib libs/contract/README.md`. The count was 13 at the end of slice 1 and 14 with the Day plan (then search for `14|fourteen`).
 
 **Server** (`apps/server/src/`):
 

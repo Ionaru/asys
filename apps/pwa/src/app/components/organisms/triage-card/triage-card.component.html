@@ -119,6 +119,26 @@
       [value]="draft().due"
       (valueChange)="edit('due', $event)"
     />
+    @if (todayTotal(); as total) {
+      <label class="asys-triage__today">
+        <input
+          asys-checkbox
+          type="checkbox"
+          [attr.aria-labelledby]="todayLabelId"
+          [attr.aria-describedby]="todayTotalId"
+          [checked]="addToToday()"
+          [disabled]="busy()"
+          (change)="tickToday($event)"
+        />
+        <span class="asys-triage__today-label" [id]="todayLabelId">Add to today</span>
+        <span
+          class="asys-num asys-triage__today-total"
+          [class.asys-triage__today-total--over]="total.over"
+          [id]="todayTotalId"
+          >{{ total.text }}</span
+        >
+      </label>
+    }
   </div>
   <div class="asys-triage__footer">
     @if (reason(); as r) {

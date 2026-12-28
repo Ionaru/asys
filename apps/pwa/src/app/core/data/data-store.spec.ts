@@ -10,6 +10,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   CommandTag,
   Importance,
+  pick,
   seedAreas,
   type AreaPick,
   type Command,
@@ -19,6 +20,7 @@ import {
 
 import { CommandOutcomeTag, type CommandOutcome } from '../api/data-api';
 import { IGNORE_UNAUTHORIZED } from '../api/ignore-unauthorized';
+import { KEEPALIVE } from '../api/keepalive';
 import { Clock } from '../platform/clock';
 import { AreaPickStore } from './area-pick-store';
 import { DataStore, POLL_INTERVAL_MS, SyncStatus } from './data-store';
@@ -58,7 +60,11 @@ const aReviewItem = (id: string, resolvedAt: number | null = null): object => ({
   resolvedAt,
 });
 
-const settingsOf = (timeZone: string): object => ({ timeZone, urgencyWindowDays: 2 });
+const settingsOf = (timeZone: string): object => ({
+  timeZone,
+  urgencyWindowDays: 2,
+  dayPlan: null,
+});
 
 const snapshotBody = (seq: number, overrides: object = {}): object | null => ({
   seq,
@@ -2362,6 +2368,20 @@ describe('DataStore', () => {
       http.expectOne({ method: 'POST', url: '/v1/commands' });
     });
 
+    it('posts at once with keepalive while the Triage of the Task is held', async () => {
+      await begin(12, inboxA);
+      const { sender } = gatedSender();
+
+      store.onHeldTriage(sender);
+      store.hold(triageA, 'triage-a');
+
+      void store.send(logA, 'log-1', { keepalive: true });
+
+      expect(sender).not.toHaveBeenCalled();
+      const req = http.expectOne({ method: 'POST', url: '/v1/commands' });
+      expect(req.request.context.get(KEEPALIVE)).toBe(true);
+    });
+
     it('posts at once when no sender is registered, or it was unregistered', async () => {
       await begin(12, inboxA);
       store.hold(triageA, 'triage-a');
@@ -2387,6 +2407,62 @@ describe('DataStore', () => {
       void store.send(logA, 'log-1');
       await advance(0);
 
+      http.expectOne({ method: 'POST', url: '/v1/commands' });
+    });
+
+    const setDayPlan: Command = {
+      _tag: CommandTag.SetDayPlan,
+      date: '2026-10-03',
+      minutes: 60,
+      taskIds: ['B'],
+    };
+
+    const addingToDayPlan = (taskId: string) => ({
+      ...triageA,
+      taskId,
+      addToDayPlan: '2026-10-03',
+    });
+
+    it('lets every held Triage that adds to the Day plan go before a SetDayPlan, each by its own taskId', async () => {
+      await begin(12, {
+        tasks: [aTask('A', { importance: null }), aTask('B', { importance: null })],
+      });
+      const { sender, open } = gatedSender();
+
+      store.onHeldTriage(sender);
+      store.hold(addingToDayPlan('A'), 'triage-a');
+      store.hold(addingToDayPlan('B'), 'triage-b');
+
+      void store.send(setDayPlan, 'plan-1');
+      await advance(0);
+
+      expect(sender).toHaveBeenCalledWith('A', 'plan-1');
+      expect(sender).toHaveBeenCalledWith('B', 'plan-1');
+      expect(sender).toHaveBeenCalledTimes(2);
+      http.expectNone('/v1/commands');
+
+      open();
+      await advance(0);
+
+      const req = http.expectOne({ method: 'POST', url: '/v1/commands' });
+      expect(req.request.body).toEqual({ ...setDayPlan, idempotencyKey: 'plan-1' });
+    });
+
+    it.each<[string, () => void]>([
+      ['a Triage that adds nothing to the Day plan', () => store.hold(triageA, 'triage-a')],
+      ['a Done', () => store.hold(holdA, 'done-a')],
+      ['a Drop', () => store.hold({ _tag: CommandTag.DropTask, taskId: 'A' }, 'drop-a')],
+    ])('posts a SetDayPlan at once when only %s is held', async (_, arrange) => {
+      await begin(12, inboxA);
+      const { sender } = gatedSender();
+
+      store.onHeldTriage(sender);
+      arrange();
+
+      void store.send(setDayPlan, 'plan-1');
+      await advance(0);
+
+      expect(sender).not.toHaveBeenCalled();
       http.expectOne({ method: 'POST', url: '/v1/commands' });
     });
   });
@@ -2707,6 +2783,257 @@ describe('DataStore', () => {
         expect(store.heldKeys().size).toBe(0);
         expect(store.state()).toBeNull();
       });
+    });
+  });
+
+  describe('the Day plan', () => {
+    const TODAY = '2026-10-03';
+
+    const planOf = (minutes: number, taskIds: readonly string[], date = TODAY) => ({
+      date,
+      minutes,
+      items: taskIds.map((taskId) => ({ taskId, loggedMinutes: 0 })),
+    });
+
+    const settingsWith = (dayPlan: object | null, timeZone = AMSTERDAM): object => ({
+      timeZone,
+      urgencyWindowDays: 2,
+      dayPlan,
+    });
+
+    const putDayPlan = (seq: number, dayPlan: object): object => ({
+      entity: 'settings',
+      op: 'put',
+      seq,
+      after: settingsWith(dayPlan),
+    });
+
+    const abc = [
+      aTask('A', { importance: Importance.High }),
+      aTask('B', { importance: Importance.Low, estimateMinutes: 15 }),
+      aTask('C'),
+    ];
+
+    const setPlan = (minutes: number, taskIds: readonly string[]) =>
+      ({ _tag: CommandTag.SetDayPlan, date: TODAY, minutes, taskIds }) as const;
+
+    const plannedRows = (): readonly (readonly [string, number, boolean])[] =>
+      store.planned().map(({ task, minutes, done }) => [task.id, minutes, done] as const);
+
+    const rankedIds = (): readonly string[] =>
+      store.now()?.ranked.map((ranked) => ranked.task.id) ?? [];
+
+    const outsideIds = (): readonly string[] =>
+      store.now()?.outside.map((outside) => outside.task.id) ?? [];
+
+    const summaryOfBA = {
+      count: 2,
+      minutes: 45,
+      doneCount: 0,
+      areas: [{ areaId: null, count: 2, minutes: 45, finished: false }],
+      finished: false,
+    };
+
+    const expectNoPlan = (): void => {
+      expect(store.dayPlan()).toBeNull();
+      expect(store.planned()).toEqual([]);
+      expect(store.planSummary()).toBeNull();
+    };
+
+    it('has no Day plan, planned Tasks or summary without state', () => {
+      expectNoPlan();
+      expect(store.now()).toBeNull();
+    });
+
+    it('gives the stored plan of today, its Tasks in order and their summary', async () => {
+      await begin(12, { tasks: abc, settings: settingsWith(planOf(60, ['B', 'A'])) });
+
+      expect(store.dayPlan()).toEqual(planOf(60, ['B', 'A']));
+      expect(plannedRows()).toEqual([
+        ['B', 15, false],
+        ['A', 30, false],
+      ]);
+      expect(store.planSummary()).toEqual(summaryOfBA);
+    });
+
+    it('gives nothing for a plan of another day', async () => {
+      await begin(12, { tasks: abc, settings: settingsWith(planOf(60, ['A'], '2026-10-02')) });
+
+      expectNoPlan();
+    });
+
+    it('drops the plan when the Clock passes midnight in the Settings time zone', async () => {
+      // 23:59 and 00:00 in Amsterdam, both still 2026-10-03 in UTC.
+      clockNow.set(Date.parse('2026-10-03T21:59:00.000Z') as Instant);
+      await begin(12, { tasks: abc, settings: settingsWith(planOf(60, ['B', 'A'])) });
+      expect(store.dayPlan()).not.toBeNull();
+      expect(store.planned()).toHaveLength(2);
+      expect(store.planSummary()).not.toBeNull();
+
+      clockNow.set(Date.parse('2026-10-03T22:00:00.000Z') as Instant);
+
+      expectNoPlan();
+    });
+
+    it('reads a time zone this browser does not know as UTC', async () => {
+      clockNow.set(Date.parse('2026-10-03T23:00:00.000Z') as Instant);
+      await begin(12, {
+        tasks: abc,
+        settings: settingsWith(planOf(60, ['B', 'A']), 'Mars/Olympus'),
+      });
+
+      expect(store.dayPlan()).toEqual(planOf(60, ['B', 'A']));
+      expect(plannedRows().map(([id]) => id)).toEqual(['B', 'A']);
+      expect(store.planSummary()).toEqual(summaryOfBA);
+
+      clockNow.set(Date.parse('2026-10-04T00:00:00.000Z') as Instant);
+
+      expectNoPlan();
+    });
+
+    it('ranks Now as the Picker does, with nothing outside, while there is no plan', async () => {
+      await begin(12, { tasks: abc });
+      const state = store.state();
+
+      if (state === null) {
+        throw new Error('No state');
+      }
+
+      expect(store.now()).toEqual({
+        ...pick(
+          state.tasks,
+          state.links,
+          state.areas,
+          state.settings,
+          clockNow(),
+          store.currentArea()?.areaIds,
+        ),
+        outside: [],
+      });
+    });
+
+    it("ranks Now in the plan's order, with the other Tasks outside", async () => {
+      await begin(12, { tasks: abc, settings: settingsWith(planOf(60, ['B', 'A'])) });
+
+      expect(rankedIds()).toEqual(['B', 'A']);
+      expect(outsideIds()).toEqual(['C']);
+    });
+
+    it('still narrows a planned Now to the Current Area', async () => {
+      storedPick.set({
+        areaId: 'personal',
+        endsAt: Date.parse('2026-10-03T16:00:00.000Z') as Instant,
+      });
+      await begin(12, {
+        areas: seedAreas({ workId: 'work', personalId: 'personal' }),
+        tasks: [aTask('W', { areaId: 'work' }), aTask('P', { areaId: 'personal' })],
+        settings: settingsWith(planOf(60, ['W', 'P'])),
+      });
+
+      expect(rankedIds()).toEqual(['P']);
+      expect(store.now()?.otherAreas).toEqual([{ areaId: 'work', count: 1, overdue: 0 }]);
+    });
+
+    it('shows a held SetDayPlan at once, and release takes it back', async () => {
+      await begin(12, { tasks: abc });
+
+      store.hold(setPlan(60, ['B', 'A']), 'plan-1');
+
+      expect(store.dayPlan()).toEqual(planOf(60, ['B', 'A']));
+      expect(plannedRows()).toEqual([
+        ['B', 15, false],
+        ['A', 30, false],
+      ]);
+      expect(store.planSummary()).toEqual(summaryOfBA);
+      expect(rankedIds()).toEqual(['B', 'A']);
+
+      store.release('plan-1');
+
+      expectNoPlan();
+      expect(outsideIds()).toEqual([]);
+    });
+
+    it('keeps a held SetDayPlan while a poll brings another plan', async () => {
+      await begin(12, { tasks: abc });
+      store.hold(setPlan(60, ['B', 'A']), 'plan-1');
+
+      await advance(POLL_INTERVAL_MS);
+      await respond(
+        http.expectOne('/v1/changes?after=12'),
+        changesBody(13, [putDayPlan(13, planOf(90, ['C']))]),
+      );
+
+      expect(store.heldKeys()).toEqual(new Set(['plan-1']));
+      expect(store.dayPlan()).toEqual(planOf(60, ['B', 'A']));
+    });
+
+    it('keeps a held SetDayPlan until it is released, also once a poll brings an equal plan', async () => {
+      await begin(12, { tasks: abc });
+      store.hold(setPlan(60, ['B', 'A']), 'plan-1');
+
+      await advance(POLL_INTERVAL_MS);
+      await respond(
+        http.expectOne('/v1/changes?after=12'),
+        changesBody(13, [putDayPlan(13, planOf(60, ['B', 'A']))]),
+      );
+
+      expect(store.heldKeys()).toEqual(new Set(['plan-1']));
+      expect(store.dayPlan()).toEqual(planOf(60, ['B', 'A']));
+    });
+
+    it('puts the Task of a held Triage in the plan, and release takes both back', async () => {
+      await begin(12, {
+        tasks: [aTask('A', { importance: null, estimateMinutes: null }), aTask('B')],
+        settings: settingsWith(planOf(60, ['B'])),
+      });
+      expect(store.inboxCount()).toBe(1);
+
+      store.hold(
+        {
+          _tag: CommandTag.TriageTask,
+          taskId: 'A',
+          importance: Importance.Normal,
+          estimateMinutes: 15,
+          addToDayPlan: TODAY,
+        },
+        'triage-a',
+      );
+
+      expect(plannedRows()).toEqual([
+        ['B', 30, false],
+        ['A', 15, false],
+      ]);
+      expect(store.inboxCount()).toBe(0);
+
+      store.release('triage-a');
+
+      expect(plannedRows()).toEqual([['B', 30, false]]);
+      expect(store.inboxCount()).toBe(1);
+    });
+
+    it('keeps the Task of a held Done in the state and marks it done in the plan', async () => {
+      await begin(12, { tasks: abc, settings: settingsWith(planOf(60, ['B', 'A'])) });
+      const statusOfA = (): string | undefined =>
+        store.state()?.tasks.find((task) => task.id === 'A')?.status;
+
+      store.hold({ _tag: CommandTag.CompleteTask, taskId: 'A' }, 'done-a');
+
+      expect(statusOfA()).toBe('done');
+      expect(plannedRows()).toEqual([
+        ['B', 15, false],
+        ['A', 30, true],
+      ]);
+      expect(store.planSummary()).toMatchObject({ count: 2, doneCount: 1 });
+      expect(rankedIds()).toEqual(['B']);
+
+      store.release('done-a');
+
+      expect(statusOfA()).toBe('open');
+      expect(plannedRows()).toEqual([
+        ['B', 15, false],
+        ['A', 30, false],
+      ]);
+      expect(rankedIds()).toEqual(['B', 'A']);
     });
   });
 });

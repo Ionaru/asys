@@ -3,7 +3,8 @@
 import { compareCodeUnits } from '../compare';
 import { TaskStatus, type BlockerLink, type Task } from './task';
 
-const byTitleThenId = (a: Task, b: Task): number =>
+/** Orders the Tasks that block another, for every list of them. */
+export const byTitleThenId = (a: Task, b: Task): number =>
   compareCodeUnits(a.title, b.title) || compareCodeUnits(a.id, b.id);
 
 const isActive = (task: Task): boolean =>

@@ -8,9 +8,11 @@ import {
   TaskStatus,
   type BlockerLink,
   type CompleteTask,
+  type DayPlan,
   type DomainState,
   type DropTask,
   type Instant,
+  type SetDayPlan,
   type Task,
   type TriageTask,
 } from '@asys/domain';
@@ -43,7 +45,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
   ...extra,
 });
 
@@ -318,5 +320,98 @@ describe('isStillHeld with a Triage or Drop hold', () => {
       ),
     ).toBe(false);
     expect(isStillHeld(domainState([]), dropHold('A'))).toBe(false);
+  });
+});
+
+/** The date of AT in Amsterdam. */
+const TODAY = '2026-10-03';
+
+const planOf = (minutes: number, taskIds: readonly string[]): DayPlan => ({
+  date: TODAY,
+  minutes,
+  items: taskIds.map((taskId) => ({ taskId, loggedMinutes: 0 })),
+});
+
+const withPlan = (tasks: readonly Task[], dayPlan: DayPlan | null): DomainState =>
+  domainState(tasks, {
+    settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan },
+  });
+
+const setDayPlan = (minutes: number, taskIds: readonly string[]): SetDayPlan => ({
+  _tag: CommandTag.SetDayPlan,
+  date: TODAY,
+  minutes,
+  taskIds,
+});
+
+const planHold = (minutes: number, taskIds: readonly string[]): Hold => ({
+  key: 'plan',
+  command: setDayPlan(minutes, taskIds),
+  at: AT,
+});
+
+describe('a SetDayPlan hold', () => {
+  const tasks = [task({ id: 'A', title: 'A' }), task({ id: 'B', title: 'B' })];
+
+  it('shows the plan at once', () => {
+    const result = applyHolds(withPlan(tasks, null), [planHold(60, ['B', 'A'])]);
+
+    expect(result.settings.dayPlan).toEqual(planOf(60, ['B', 'A']));
+  });
+
+  it.each<[string, DayPlan | null]>([
+    ['no plan', null],
+    ['another time', planOf(90, ['B', 'A'])],
+    ['another order', planOf(60, ['A', 'B'])],
+    ['other Tasks', planOf(60, ['B'])],
+  ])('is still held while the synced state holds %s', (_name, stored) => {
+    expect(isStillHeld(withPlan(tasks, stored), planHold(60, ['B', 'A']))).toBe(true);
+  });
+
+  it('is no longer held once the synced state holds an equal plan, and changes nothing', () => {
+    const synced = withPlan(tasks, planOf(60, ['B', 'A']));
+    const hold = planHold(60, ['B', 'A']);
+
+    expect(isStillHeld(synced, hold)).toBe(false);
+    expect(applyHolds(synced, [hold])).toEqual(synced);
+  });
+});
+
+describe('holds on a Task of the Day plan', () => {
+  it('leaves a held Done in the state as Done', () => {
+    const synced = withPlan(
+      [task({ id: 'A', title: 'A' }), task({ id: 'B', title: 'B' })],
+      planOf(60, ['A', 'B']),
+    );
+
+    const result = applyHolds(synced, [holdOf('A')]);
+
+    expect(idsOf(result)).toEqual(['A', 'B']);
+    expect(taskOf(result, 'A')?.status).toBe(TaskStatus.Done);
+    expect(taskOf(result, 'B')?.status).toBe(TaskStatus.Open);
+  });
+
+  it('reads a time zone this device does not know as UTC, and keeps the stored one', () => {
+    const synced = withPlan([task({ id: 'A', title: 'A' })], planOf(60, ['A']));
+    const unknown = { ...synced, settings: { ...synced.settings, timeZone: 'Mars/Olympus' } };
+
+    const done = applyHolds(unknown, [holdOf('A')]);
+    const planned = applyHolds(unknown, [planHold(90, ['A'])]);
+
+    expect(taskOf(done, 'A')?.status).toBe(TaskStatus.Done);
+    expect(planned.settings).toEqual({ ...unknown.settings, dayPlan: planOf(90, ['A']) });
+  });
+
+  it('puts the Task of a held Triage that adds to the Day plan last in it', () => {
+    const synced = withPlan(
+      [task({ id: 'A', title: 'A', importance: null }), task({ id: 'B', title: 'B' })],
+      planOf(60, ['B']),
+    );
+    const hold: Hold = { ...triageHold('A'), command: triage('A', { addToDayPlan: TODAY }) };
+
+    const result = applyHolds(synced, [hold]);
+
+    expect(result.settings.dayPlan).toEqual(planOf(60, ['B', 'A']));
+    expect(inboxCount(result)).toBe(0);
   });
 });

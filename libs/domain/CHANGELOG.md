@@ -4,6 +4,42 @@
 
 `RULES_VERSION` in `src/lib/rules-version.ts` names the rules a front-end derives its values with. Any change to a rule is at least a minor version (ADR 0003).
 
+## 0.10.0 (2026-12-25)
+
+The Day plan: the Tasks chosen for one day, in order, with the time set for them.
+
+### The Day plan
+
+- `Settings.dayPlan` holds the latest Day plan: its date, its time in minutes and its items in order. It counts only while its date is today in the Settings zone, so it is over at midnight. No earlier plan is kept.
+- A Task can be planned when it can be done today: Open, triaged, with no Available from after today, and Blocked only by Tasks that can be done today themselves. One Available from today 18:00 can be planned at 09:00; one Blocked by a Task still in the Inbox cannot.
+- The planned Tasks are derived from the items. A Done Task stays. An Open one that can no longer be done today is left out. A blocker that is missing comes in directly before the first Task that needs it.
+- The first proposal walks the Picker's order over every Area, whatever the Active hours, and stops at the first Task that no longer fits. Estimates of 15, 15, 25 and 15 minutes with 1 h set give the first three.
+- A planned Task counts its Estimate plus the progress logged on it since it was planned: 1 h logged down to 20 min still counts 1 h. An edit of the Estimate does change the total.
+- Taking a Task off takes the Tasks that wait for it with it. A Done Task cannot be taken off.
+
+### Now
+
+- With a Day plan, ranked and Waiting hold only planned Tasks, in the plan's order instead of the Picker's, still filtered by the Current Area, and `otherAreas` counts only planned ones. `outside` lists every other Open, triaged Task from every Area. Without a Day plan nothing changes.
+
+### Finishing
+
+- The Done of the last open planned Task finishes the day. The Done of the last open planned Task of an Area, while others are open, finishes that Area's part.
+
+### Commands
+
+- New `SetDayPlan` with `date`, `minutes` and `taskIds`, the whole plan in order. It carries no expectation: the last write wins. An invalid date, or one after today, is Rejected `invalid_date`; a time that is not a whole number from 1 to 100000 `invalid_day_plan`. A date before today changes nothing, because that day is over. Tasks that are gone or closed are left out, and Done Tasks already in the plan stay even when the command leaves them out.
+- `TriageTask` takes an optional `addToDayPlan` with a date. When the stored plan has that date, the Task goes last in it.
+- `LogProgress` on a planned Task also records the minutes logged in the plan.
+- `LogProgress` and `CompleteTask` on a Task that is in the plan only because it blocks a planned one first give it an item of its own, before the Task it blocks, so its progress counts and it stays once Done.
+
+### The working set
+
+- It keeps a Done Task while the stored Day plan holds it, in the snapshot and when changes are applied.
+
+### Display
+
+- The total reads `55 min of 1 h`, or `1 h 10 of 1 h, 10 min over`. The tally reads `4 Tasks, 1 h 35`.
+
 ## 0.9.0 (2026-12-22)
 
 Importance has three levels, and the Quadrant is gone.

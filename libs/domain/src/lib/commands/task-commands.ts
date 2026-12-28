@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import { dayPlanHolding } from '../day-plan/planned';
 import { TaskKind, TaskStatus, type Importance, type Task } from '../task';
-import { isValidDateSpec, sameDateSpec, type DateSpec, type Instant } from '../time';
+import { isLocalDate, isValidDateSpec, sameDateSpec, type DateSpec, type Instant } from '../time';
 import {
   ChangeEntity,
   ChangeOp,
-  MAX_MINUTES,
   NotApplicableReason,
   RejectedReason,
   TransitionResultTag,
+  isMinutes,
   type CaptureTask,
+  type Change,
   type CompleteTask,
   type DomainState,
   type DropTask,
@@ -19,15 +21,14 @@ import {
   type TransitionResult,
   type TriageTask,
 } from './command';
+import { dayPlanChange } from './day-plan-commands';
+
+type Applied = Extract<TransitionResult, { readonly _tag: TransitionResultTag.Applied }>;
 
 const rejected = (reason: RejectedReason): TransitionResult => ({
   _tag: TransitionResultTag.Rejected,
   reason,
 });
-
-const isMinutes = (value: unknown): value is number => {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_MINUTES;
-};
 
 const present = <T extends object, K extends keyof T>(obj: T, key: K): boolean => {
   return key in obj && obj[key] !== undefined;
@@ -65,7 +66,7 @@ const expectationFails = (task: Task, expect: Expectation | undefined): boolean 
   return expect.version !== undefined && expect.version !== task.version;
 };
 
-const put = (current: Task, next: Task): TransitionResult => {
+const put = (current: Task, next: Task): Applied => {
   if (sameTask(current, { ...next, version: current.version })) {
     return { _tag: TransitionResultTag.Applied, changes: [] };
   }
@@ -80,6 +81,10 @@ const put = (current: Task, next: Task): TransitionResult => {
       },
     ],
   };
+};
+
+const followedBy = (result: Applied, change: Change): Applied => {
+  return { ...result, changes: [...result.changes, change] };
 };
 
 const unknownArea = (state: DomainState, areaId: string | null | undefined): boolean => {
@@ -173,6 +178,10 @@ export const triageTask = (
   if (!isMinutes(command.estimateMinutes)) return rejected(RejectedReason.InvalidEstimate);
   const invalid = invalidTextOrDate(command);
   if (invalid !== undefined) return rejected(invalid);
+  if (present(command, 'addToDayPlan')) {
+    const date: unknown = command.addToDayPlan;
+    if (typeof date !== 'string' || !isLocalDate(date)) return rejected(RejectedReason.InvalidDate);
+  }
   const task = state.tasks.find((t) => t.id === command.taskId);
   if (task === undefined) return rejected(RejectedReason.NotFound);
   if (expectationFails(task, command.expect)) {
@@ -184,12 +193,22 @@ export const triageTask = (
   if (task.status !== TaskStatus.Open)
     return { _tag: TransitionResultTag.NotApplicable, reason: NotApplicableReason.NotOpen };
   if (unknownArea(state, command.areaId)) return rejected(RejectedReason.UnknownArea);
-  return put(task, {
+  const result = put(task, {
     ...applyTextAndDate(task, command),
     importance: command.importance,
     estimateMinutes: command.estimateMinutes,
     areaId: command.areaId !== undefined ? command.areaId : task.areaId,
   });
+  const plan = state.settings.dayPlan;
+  if (
+    plan === null ||
+    plan.date !== command.addToDayPlan ||
+    plan.items.some((item) => item.taskId === task.id)
+  ) {
+    return result;
+  }
+  const items = [...plan.items, { taskId: task.id, loggedMinutes: 0 }];
+  return followedBy(result, dayPlanChange(state.settings, { ...plan, items }));
 };
 
 export const editTask = (
@@ -229,7 +248,7 @@ export const editTask = (
 export const logProgress = (
   state: DomainState,
   command: LogProgress,
-  _now: Instant,
+  now: Instant,
 ): TransitionResult => {
   if (!isMinutes(command.remainingMinutes)) return rejected(RejectedReason.InvalidRemaining);
   const task = state.tasks.find((t) => t.id === command.taskId);
@@ -245,7 +264,14 @@ export const logProgress = (
   if (task.estimateMinutes === null) return rejected(RejectedReason.NoEstimate);
   if (command.remainingMinutes >= task.estimateMinutes)
     return rejected(RejectedReason.InvalidRemaining);
-  return put(task, { ...task, estimateMinutes: command.remainingMinutes });
+  const result = put(task, { ...task, estimateMinutes: command.remainingMinutes });
+  const plan = dayPlanHolding(state, now, task.id);
+  if (plan === null) return result;
+  const logged = task.estimateMinutes - command.remainingMinutes;
+  const items = plan.items.map((item) =>
+    item.taskId === task.id ? { ...item, loggedMinutes: item.loggedMinutes + logged } : item,
+  );
+  return followedBy(result, dayPlanChange(state.settings, { ...plan, items }));
 };
 
 /** The time still needed is at least 1 minute and less than the Estimate, so the Estimate must be 2 or more. */
@@ -285,7 +311,12 @@ export const completeTask = (
   command: CompleteTask,
   now: Instant,
 ): TransitionResult => {
-  return close(state, command, TaskStatus.Done, now);
+  const result = close(state, command, TaskStatus.Done, now);
+  if (result._tag !== TransitionResultTag.Applied) return result;
+  const plan = dayPlanHolding(state, now, command.taskId);
+  if (plan === null || plan === state.settings.dayPlan) return result;
+  // The plan goes first, because the working set keeps a Done Task only when the plan has an item for it.
+  return { ...result, changes: [dayPlanChange(state.settings, plan), ...result.changes] };
 };
 
 export const dropTask = (state: DomainState, command: DropTask, now: Instant): TransitionResult => {
