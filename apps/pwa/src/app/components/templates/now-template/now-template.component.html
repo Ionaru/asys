@@ -21,7 +21,25 @@
   </div>
 </asys-screen-header>
 <p asys-text class="asys-page__status now__status" role="status">{{ statusLine() }}</p>
+<p class="now__announcement asys-visually-hidden" role="status">{{ announcement() }}</p>
 @if (loaded()) {
+  @if (planLine(); as line) {
+    <p asys-text class="now__plan">
+      <a asys-link routerLink="/today" [block]="true">{{ line }}</a>
+    </p>
+  }
+  @if (areaFinish(); as area) {
+    <!-- A newer Area finish is a new element, so it plays again. -->
+    @for (finish of [area]; track finish.key) {
+      <asys-day-finish
+        class="now__area-finish"
+        [heading]="finish.heading"
+        [tally]="finish.tally"
+        [small]="true"
+        [celebrate]="finish.celebrate"
+      />
+    }
+  }
   @if (card(); as top) {
     <asys-swipe-actions
       class="now__top-swipe"
@@ -64,7 +82,21 @@
       </asys-top-pick>
     </asys-swipe-actions>
   } @else {
-    <p asys-text class="now__text">Nothing to do right now.</p>
+    @if (dayFinish(); as finish) {
+      <asys-day-finish
+        [heading]="finish.heading"
+        [tally]="finish.tally"
+        [small]="false"
+        [celebrate]="finish.celebrate"
+      />
+      <p class="now__text">
+        <a asys-button routerLink="/today" [variant]="Variants.Secondary" [block]="true">
+          Pick more Tasks
+        </a>
+      </p>
+    } @else {
+      <p asys-text class="now__text">{{ noCardText() }}</p>
+    }
     @if (inboxTaskCount() > 0) {
       <p asys-text class="now__text">
         <a asys-link routerLink="/inbox">
@@ -142,24 +174,21 @@
       [(expanded)]="waitingExpanded"
     >
       @if (waitingExpanded()) {
-        <ul class="now__list now__list--waiting">
-          @for (item of waiting(); track item.id) {
-            <li>
-              <a
-                asys-task-row
-                [routerLink]="['/tasks', item.id]"
-                [reason]="item.reason"
-                [estimate]="item.estimate"
-                [taskId]="item.id"
-                [morph]="item.morph"
-                [overdue]="item.overdue"
-                [variant]="Rows.Waiting"
-              >
-                {{ item.title }}
-              </a>
-            </li>
-          }
-        </ul>
+        <ul asys-set-aside-list [items]="waiting()"></ul>
+      }
+    </section>
+  }
+  @if (outside().length > 0) {
+    <section
+      asys-collapsible-section
+      [icon]="Icons.CalendarDay"
+      [title]="'Not in today\'s plan'"
+      [count]="outside().length"
+      [summary]="outsideSummary()"
+      [(expanded)]="outsideExpanded"
+    >
+      @if (outsideExpanded()) {
+        <ul asys-set-aside-list [items]="outside()"></ul>
       }
     </section>
   }

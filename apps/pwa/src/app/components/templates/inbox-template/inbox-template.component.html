@@ -23,6 +23,8 @@
       [reason]="reason()"
       [busy]="cardBusy()"
       [(draft)]="draft"
+      [todayPlan]="todayPlan()"
+      [(addToToday)]="addToToday"
       (more)="moreOpen.set(true)"
     />
     @if (task.awaitingSync) {

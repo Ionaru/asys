@@ -1,0 +1,156 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+
+/* The padding holds the burst, so the dots stay inside the finish. Every base style is the end state: the
+   motion kill switches of styles.css then leave it standing still. */
+.asys-day-finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  color: var(--ink);
+  text-align: center;
+}
+
+.asys-day-finish__emblem {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.asys-day-finish__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-target-large);
+  height: var(--tap-target-large);
+  border: 2px solid var(--signal);
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+.asys-day-finish__check {
+  width: var(--space-6);
+  height: var(--space-6);
+
+  & path {
+    stroke-dasharray: 1;
+  }
+}
+
+.asys-day-finish__dot {
+  --asys-dot-angle: 0deg;
+
+  position: absolute;
+  top: calc(50% - var(--space-1));
+  left: calc(50% - var(--space-1));
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+  opacity: 0;
+
+  &:nth-of-type(odd) {
+    background: var(--now);
+  }
+
+  &:nth-of-type(3) {
+    --asys-dot-angle: 45deg;
+  }
+
+  &:nth-of-type(4) {
+    --asys-dot-angle: 90deg;
+  }
+
+  &:nth-of-type(5) {
+    --asys-dot-angle: 135deg;
+  }
+
+  &:nth-of-type(6) {
+    --asys-dot-angle: 180deg;
+  }
+
+  &:nth-of-type(7) {
+    --asys-dot-angle: 225deg;
+  }
+
+  &:nth-of-type(8) {
+    --asys-dot-angle: 270deg;
+  }
+
+  &:nth-of-type(9) {
+    --asys-dot-angle: 315deg;
+  }
+}
+
+.asys-day-finish--small {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  row-gap: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  text-align: start;
+
+  & .asys-day-finish__emblem {
+    grid-row: span 2;
+    align-self: center;
+  }
+
+  & .asys-day-finish__mark {
+    width: var(--space-6);
+    height: var(--space-6);
+  }
+
+  & .asys-day-finish__check {
+    width: var(--space-5);
+    height: var(--space-5);
+  }
+}
+
+.asys-day-finish--celebrate {
+  & .asys-day-finish__mark {
+    animation: asys-day-finish-pop var(--duration-moderate) var(--ease-emphasized);
+  }
+
+  & .asys-day-finish__check path {
+    animation: asys-day-finish-draw var(--duration-moderate) var(--ease-out) var(--duration-quick)
+      backwards;
+  }
+
+  & .asys-day-finish__dot {
+    animation: asys-day-finish-burst var(--duration-moderate) var(--ease-out) var(--duration-quick);
+  }
+}
+
+@keyframes asys-day-finish-pop {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+
+  60% {
+    opacity: 1;
+    scale: 1.15;
+  }
+}
+
+@keyframes asys-day-finish-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes asys-day-finish-burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--asys-dot-angle)) translateY(calc(-1 * var(--space-5)));
+  }
+
+  to {
+    opacity: 0;
+    transform: rotate(var(--asys-dot-angle)) translateY(calc(-1 * var(--space-7) - var(--space-2)));
+  }
+}

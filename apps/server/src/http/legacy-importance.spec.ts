@@ -109,7 +109,7 @@ const withImportant = levels.map(([importance, important], index) => ({
 
 const link = { id: 'link', taskId: 'task-0', blockerId: 'task-1' };
 
-const settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 };
+const settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null };
 
 const area = {
   id: 'area',

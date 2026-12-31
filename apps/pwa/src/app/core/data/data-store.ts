@@ -10,12 +10,17 @@ import {
   ChangeEntity,
   type Command,
   CommandTag,
+  currentDayPlan,
+  currentPlannedTasks,
+  type DayPlan,
+  type DayPlanSummary,
   type DomainState,
   type Instant,
   inboxCount,
-  isValidTimeZone,
-  pick,
-  type PickResult,
+  type NowPick,
+  pickNow,
+  type PlannedTask,
+  summariseDayPlan,
 } from '@asys/domain';
 
 import {
@@ -28,8 +33,9 @@ import { HttpOutcomeTag, type HttpOutcome } from '../api/http-outcome';
 import { Clock } from '../platform/clock';
 import { Ids } from '../platform/ids';
 import { AreaPickStore } from './area-pick-store';
-import { commandSubject } from './command-subject';
+import { commandSubject, writtenSubjects } from './command-subject';
 import { applyHolds, type Hold, type HeldCommand, isStillHeld } from './held-state';
+import { withReadableZone } from './readable-zone';
 
 /** Where the store stands with the server. */
 export enum SyncStatus {
@@ -42,10 +48,6 @@ export enum SyncStatus {
 
 /** How long after a request settles the next poll starts. */
 export const POLL_INTERVAL_MS = 15_000;
-
-/** The account's time zone when it is one this device knows, else UTC. */
-export const zoneOrUtc = (zone: string | undefined): string =>
-  zone !== undefined && isValidTimeZone(zone) ? zone : 'UTC';
 
 /** What a settled request looked like, for the rules that decide what comes next. */
 interface Settled {
@@ -120,37 +122,50 @@ export class DataStore {
   /** The subjects (see commandSubject) whose command applied but whose follow-up request failed; empty once a later request succeeds. */
   readonly awaitingSync: Signal<ReadonlySet<string>> = this.#awaitingSyncSignal.asReadonly();
 
-  /** The Current Area now, from this device's pick and the Areas' Active hours; null without state. */
-  readonly currentArea: Signal<CurrentArea | null> = computed<CurrentArea | null>(() => {
+  /** The state for the rules below; null without state. */
+  readonly #zoned: Signal<DomainState | null> = computed<DomainState | null>(() => {
     const state = this.state();
 
-    if (state === null) {
-      return null;
-    }
-
-    const settings = { ...state.settings, timeZone: zoneOrUtc(state.settings.timeZone) };
-
-    return currentArea(state.areas, settings, this.#clock.now(), this.#areaPickStore.current());
+    return state === null ? null : withReadableZone(state);
   });
 
-  /** The ranked tasks for now; null without state. */
-  readonly now = computed<PickResult | null>(() => {
-    const state = this.state();
+  /** The Current Area now, from this device's pick and the Areas' Active hours; null without state. */
+  readonly currentArea: Signal<CurrentArea | null> = computed<CurrentArea | null>(() => {
+    const state = this.#zoned();
 
-    if (state === null) {
-      return null;
-    }
+    return state === null
+      ? null
+      : currentArea(state.areas, state.settings, this.#clock.now(), this.#areaPickStore.current());
+  });
 
-    const settings = { ...state.settings, timeZone: zoneOrUtc(state.settings.timeZone) };
+  /** The ranked tasks for now, narrowed to the Day plan while there is one; null without state. */
+  readonly now: Signal<NowPick | null> = computed<NowPick | null>(() => {
+    const state = this.#zoned();
 
-    return pick(
-      state.tasks,
-      state.links,
-      state.areas,
-      settings,
-      this.#clock.now(),
-      this.currentArea()?.areaIds,
-    );
+    return state === null ? null : pickNow(state, this.#clock.now(), this.currentArea()?.areaIds);
+  });
+
+  /** Today's Day plan; null without one or without state. */
+  readonly dayPlan: Signal<DayPlan | null> = computed<DayPlan | null>(() => {
+    const state = this.#zoned();
+
+    return state === null ? null : currentDayPlan(state.settings, this.#clock.now());
+  });
+
+  /** The Tasks of today's Day plan, in order; empty without one or without state. */
+  readonly planned: Signal<readonly PlannedTask[]> = computed<readonly PlannedTask[]>(() => {
+    const state = this.#zoned();
+
+    return state === null ? [] : currentPlannedTasks(state, this.#clock.now());
+  });
+
+  /** Today's Day plan in numbers; null without one or without state. */
+  readonly planSummary: Signal<DayPlanSummary | null> = computed<DayPlanSummary | null>(() => {
+    const state = this.#zoned();
+
+    return state === null || this.dayPlan() === null
+      ? null
+      : summariseDayPlan(this.planned(), state.areas);
   });
 
   /** The number of items waiting in the Inbox; 0 without state. */
@@ -264,7 +279,7 @@ export class DataStore {
     }
   }
 
-  /** Applies a Done, a Triage or a Drop to the state at once, before it is sent. A hold with a key already held replaces it. */
+  /** Applies a Done, a Triage, a Drop or a Day plan to the state at once, before it is sent. A hold with a key already held replaces it. */
   hold(command: HeldCommand, key: string): void {
     const hold: Hold = { key, command, at: this.#clock.now() };
 
@@ -288,11 +303,17 @@ export class DataStore {
   /**
    * Submits a command and resolves its outcome; an Applied or NotApplicable outcome resolves only after the
    * store has synced past it. A command for a Task whose Triage is held under another key first waits for
-   * the senders from `onHeldTriage`, so it never reaches the server ahead of that Triage. Only a held Triage
-   * counts: a held Done may itself wait for a send (the editor's save), which must not then wait for it.
+   * the senders from `onHeldTriage`, so it never reaches the server ahead of that Triage; a SetDayPlan waits
+   * in the same way for every held Triage that adds its Task to the Day plan. Only a held Triage counts: a
+   * held Done may itself wait for a send (the editor's save), which must not then wait for it. With
+   * `keepalive` it waits for nothing, so the request leaves at once and outlives the page.
    */
-  async send(command: Command, idempotencyKey: string = this.#ids.next()): Promise<CommandOutcome> {
-    const heldTriage = this.#heldTriageFirst(command, idempotencyKey);
+  async send(
+    command: Command,
+    idempotencyKey: string = this.#ids.next(),
+    { keepalive = false }: { readonly keepalive?: boolean } = {},
+  ): Promise<CommandOutcome> {
+    const heldTriage = keepalive ? null : this.#heldTriageFirst(command, idempotencyKey);
 
     if (heldTriage !== null) {
       await heldTriage;
@@ -301,7 +322,7 @@ export class DataStore {
     // Read after the wait, which a stop may have ended.
     const generation = this.#generation;
     const wasStarted = this.#started;
-    const outcome = await this.#api.runCommand(command, idempotencyKey);
+    const outcome = await this.#api.runCommand(command, idempotencyKey, { keepalive });
 
     if (wasStarted && this.#isLive(outcome, generation)) {
       await this.syncPast(commandSubject(command));
@@ -356,25 +377,35 @@ export class DataStore {
     });
   }
 
-  /** The wait for the held Triage of the command's Task, or null when nothing needs waiting for. A rejection counts as settled. */
+  /**
+   * The wait for the held Triages that go before the command (that of its Task, or for a SetDayPlan each
+   * one that adds to the Day plan), or null when nothing needs waiting for. A rejection counts as settled.
+   */
   #heldTriageFirst(command: Command, key: string): Promise<void> | null {
     if (this.#heldTriageSenders.size === 0) {
       return null;
     }
 
-    const taskId = commandSubject(command);
-    const triageHeld = this.#holds().some(
-      (hold) =>
-        hold.command._tag === CommandTag.TriageTask &&
-        hold.command.taskId === taskId &&
-        hold.key !== key,
+    const subject = commandSubject(command);
+    const taskIds = new Set(
+      this.#holds().flatMap((hold) => {
+        const held = hold.command;
+
+        if (held._tag !== CommandTag.TriageTask || hold.key === key) {
+          return [];
+        }
+
+        return writtenSubjects(held).includes(subject) ? [held.taskId] : [];
+      }),
     );
 
-    if (!triageHeld) {
+    if (taskIds.size === 0) {
       return null;
     }
 
-    const sends = [...this.#heldTriageSenders].map((send) => send(taskId, key));
+    const sends = [...taskIds].flatMap((taskId) =>
+      [...this.#heldTriageSenders].map((send) => send(taskId, key)),
+    );
 
     return Promise.allSettled(sends).then(() => undefined);
   }
@@ -420,10 +451,15 @@ export class DataStore {
     }
   }
 
-  /** Drops the holds the new synced state no longer needs. */
+  /**
+   * Drops the holds the new synced state no longer needs. A Day plan stays until its owner releases it: an
+   * older one still being sent may yet replace the stored plan it equals.
+   */
   #pruneHolds(synced: DomainState): void {
     const holds = this.#holds();
-    const kept = holds.filter((hold) => isStillHeld(synced, hold));
+    const kept = holds.filter(
+      (hold) => hold.command._tag === CommandTag.SetDayPlan || isStillHeld(synced, hold),
+    );
 
     if (kept.length !== holds.length) {
       this.#holds.set(kept);

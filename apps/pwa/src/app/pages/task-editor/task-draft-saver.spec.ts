@@ -93,7 +93,7 @@ const domainState = (tasks: readonly Task[]): DomainState => ({
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
 });
 
 /** The store with Task 't1' as stored, changed by the overrides. */
@@ -1374,6 +1374,50 @@ describe('TaskDraftSaver', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('pagehide'));
 
+      expect(runCommand).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a Done Task', () => {
+    const done = (): DomainState => stored({ status: TaskStatus.Done, closedAt: 2 });
+
+    it('is not found when it is Done from the start, so nothing is followed or sent', async () => {
+      const { saver, send, runCommand, destroy, settle, edit } = await setup(done());
+
+      expect(saver.task()).toBeUndefined();
+      expect(saver.baseline()).toBeNull();
+      expect(saver.model()).toStrictEqual(EMPTY_DRAFT);
+
+      edit({ title: 'Typed', importance: Importance.Low });
+      saver.commit();
+      await settle();
+      window.dispatchEvent(new Event('pagehide'));
+      destroy();
+      await settle();
+
+      expect(send).not.toHaveBeenCalled();
+      expect(runCommand).not.toHaveBeenCalled();
+    });
+
+    it('is treated as gone from the store once it becomes Done during the visit', async () => {
+      const { saver, state, send, runCommand, destroy, settle, edit } = await setup();
+      const baseline = saver.baseline();
+      const model = saver.model();
+
+      state.set(done());
+      await settle();
+
+      expect(saver.task()).toBeUndefined();
+      expect(saver.baseline()).toBe(baseline);
+      expect(saver.model()).toBe(model);
+
+      edit({ importance: Importance.Low });
+      await settle();
+      window.dispatchEvent(new Event('pagehide'));
+      destroy();
+      await settle();
+
+      expect(send).not.toHaveBeenCalled();
       expect(runCommand).not.toHaveBeenCalled();
     });
   });

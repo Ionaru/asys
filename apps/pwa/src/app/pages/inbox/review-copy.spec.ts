@@ -56,7 +56,7 @@ const state = (tasks: readonly Task[], areas: readonly Area[] = []): DomainState
   links: [],
   areas,
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
 });
 
 const WITH_TASK = state([task('t1', 'Call Marit')], [area('a1', 'Work')]);
@@ -140,6 +140,19 @@ describe('reviewCopy', () => {
       (_tag, command, _f, missing) => {
         expect(reviewCopy(item(payload(command)), EMPTY)).toEqual({
           question: missing,
+          reason: EXPECTATION_FAILED,
+          taskId: null,
+        });
+      },
+    );
+
+    it.each(cases)(
+      '%s keeps the title of a Done Task but cannot open it',
+      (_tag, command, found, _missing) => {
+        const done = state([{ ...task('t1', 'Call Marit'), status: TaskStatus.Done, closedAt: 2 }]);
+
+        expect(reviewCopy(item(payload(command)), done)).toEqual({
+          question: found,
           reason: EXPECTATION_FAILED,
           taskId: null,
         });

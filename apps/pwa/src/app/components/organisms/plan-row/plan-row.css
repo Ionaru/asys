@@ -1,0 +1,123 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+.asys-plan-row {
+  display: grid;
+  grid-template-columns: var(--tap-target) minmax(0, 1fr) auto var(--tap-target);
+  grid-template-areas: 'grip main estimate move';
+  align-items: center;
+  column-gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+
+  [data-theme='drive'] & {
+    grid-template-columns: var(--tap-target-drive) minmax(0, 1fr) var(--tap-target-drive);
+    grid-template-areas:
+      'grip main move'
+      'grip estimate move';
+  }
+}
+
+.asys-plan-row__grip {
+  grid-area: grip;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-target);
+  min-height: var(--tap-target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: grab;
+  touch-action: none;
+
+  [data-theme='drive'] & {
+    width: var(--tap-target-drive);
+    min-height: var(--tap-target-drive);
+  }
+}
+
+.asys-plan-row__check {
+  grid-area: grip;
+  justify-self: center;
+  color: var(--signal);
+}
+
+/* The title's link covers this whole column, so it is a full tap target. */
+.asys-plan-row__main {
+  grid-area: main;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--tap-target);
+  overflow-wrap: anywhere;
+
+  [data-theme='drive'] & {
+    min-height: var(--tap-target-drive);
+  }
+}
+
+.asys-plan-row__title {
+  color: var(--ink);
+  font-size: var(--font-size-body-strong);
+  line-height: var(--line-height-body-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.asys-plan-row__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.asys-plan-row__title--done {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.asys-plan-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--ink-muted);
+  font-size: var(--font-size-reason);
+  line-height: var(--line-height-reason);
+}
+
+.asys-plan-row__area {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.asys-plan-row__note {
+  flex-basis: 100%;
+}
+
+.asys-plan-row__estimate {
+  grid-area: estimate;
+  padding-inline: var(--space-1);
+  color: var(--ink-muted);
+  font-size: var(--font-size-time);
+  white-space: nowrap;
+
+  /* In Voice only it sits under the title, so it starts where the title does. */
+  [data-theme='drive'] & {
+    padding-inline-start: 0;
+  }
+}
+
+.asys-plan-row__move {
+  grid-area: move;
+}
+
+.asys-plan-row--below .asys-plan-row__title {
+  color: var(--ink-muted);
+}

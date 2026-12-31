@@ -19,6 +19,7 @@ import {
   type DomainState,
   type Instant,
   type Task,
+  toLocalDateTime,
 } from '@asys/domain';
 
 import { CommandOutcomeTag, DataApi, type CommandOutcome } from '../../core/api/data-api';
@@ -90,7 +91,7 @@ const domainState = (tasks: readonly Task[], extra: Partial<DomainState> = {}): 
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+  settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
   ...extra,
 });
 
@@ -223,6 +224,8 @@ interface SetupOptions {
   readonly readNow?: () => Instant;
   /** Navigate twice before the editor acts, so the router has a previous navigation. */
   readonly withHistory?: boolean;
+  /** The screen that navigation came from; Now unless given. */
+  readonly from?: string;
 }
 
 const stubs = (options: SetupOptions) => {
@@ -296,8 +299,8 @@ const setup = async (options: SetupOptions = {}) => {
   const router = TestBed.inject(Router);
 
   if (options.withHistory === true) {
-    await router.navigateByUrl('/now');
-    await router.navigateByUrl('/other');
+    await router.navigateByUrl(options.from ?? '/now');
+    await router.navigateByUrl(options.from === '/other' ? '/now' : '/other');
   }
 
   const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -1679,6 +1682,66 @@ describe('TaskEditor', () => {
       expect(send).not.toHaveBeenCalled();
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/now', { replaceUrl: true });
       expect(back).not.toHaveBeenCalled();
+    });
+
+    describe('of the last Task of the Day plan', () => {
+      const planOf = (...ids: string[]): DomainState => ({
+        ...BASE,
+        settings: {
+          ...BASE.settings,
+          dayPlan: {
+            date: toLocalDateTime(T0, 'Europe/Amsterdam').date,
+            minutes: 60,
+            items: ids.map((taskId) => ({ taskId, loggedMinutes: 0 })),
+          },
+        },
+      });
+
+      /** The Done as the real hold applies it: a planned Task stays in the state as Done. */
+      const holdDone = (s: Awaited<ReturnType<typeof setup>>): void => {
+        s.undoWindow.complete.mockImplementation((held) => {
+          s.state.update((current) =>
+            current === null
+              ? current
+              : {
+                  ...current,
+                  tasks: current.tasks.map((t) =>
+                    t.id === held.id ? { ...t, status: TaskStatus.Done, closedAt: T0 } : t,
+                  ),
+                },
+          );
+        });
+      };
+
+      it('goes to Now, which celebrates it, when it was opened from another screen', async () => {
+        const s = await setup({ withHistory: true, from: '/other', state: planOf('t1') });
+
+        holdDone(s);
+        await s.press(s.footerButton('Mark Done'));
+
+        expect(s.navigate).toHaveBeenCalledExactlyOnceWith('/now', { replaceUrl: true });
+        expect(s.back).not.toHaveBeenCalled();
+      });
+
+      it('goes back to Now when it was opened there', async () => {
+        const s = await setup({ withHistory: true, state: planOf('t1') });
+
+        holdDone(s);
+        await s.press(s.footerButton('Mark Done'));
+
+        expect(s.back).toHaveBeenCalledTimes(1);
+        expect(s.navigate).not.toHaveBeenCalled();
+      });
+
+      it('goes back as ever while another planned Task is open', async () => {
+        const s = await setup({ withHistory: true, from: '/other', state: planOf('t1', 't2') });
+
+        holdDone(s);
+        await s.press(s.footerButton('Mark Done'));
+
+        expect(s.back).toHaveBeenCalledTimes(1);
+        expect(s.navigate).not.toHaveBeenCalled();
+      });
     });
 
     it('goes back at once when the router has a previous navigation', async () => {

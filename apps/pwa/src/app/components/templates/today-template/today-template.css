@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+.today__date {
+  margin: 0;
+}
+
+.today__text {
+  margin: 0 0 var(--space-3);
+}
+
+/*
+ * The inline padding is what the picker's Other button reaches into. The long legend squeezes that
+ * button at 320 px, so no word in the card breaks and the legend wraps between words.
+ */
+.today__time {
+  overflow-wrap: normal;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.today__caption {
+  margin: 0 0 var(--space-1);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+/* One row high at least, so an empty list still takes a drop. */
+.today__list {
+  min-height: var(--row-min);
+  margin: 0;
+  padding: 0;
+}
+
+/* The dragged preview is a copy of the item on the body, so the item itself drops the bullet. */
+.today__item {
+  list-style: none;
+}
+
+.today__item.cdk-drag-preview {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.today__item.cdk-drag-placeholder {
+  background: var(--sunken);
+}
+
+.today__item.cdk-drag-placeholder > * {
+  visibility: hidden;
+}
+
+.today__item.cdk-drag-animating,
+.today__list.cdk-drop-list-dragging .today__item:not(.cdk-drag-placeholder) {
+  transition: transform var(--duration-quick) var(--ease-out);
+}
+
+.today__line {
+  margin: var(--space-3) 0;
+}
+
+.today__start {
+  margin: var(--space-4) 0 0;
+}
+
+.today__summary {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+.today__now {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+.today__not-possible {
+  display: block;
+  margin: var(--space-5) 0 0;
+}

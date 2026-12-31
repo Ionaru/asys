@@ -218,6 +218,10 @@ Giving an Inbox Task its Importance and Estimate, which moves it out of the Inbo
 **Picker**:
 The answer to "what should I do now?": the Available Tasks that fit the current Gap, Place, Current voice and Current Area, ranked by Overdue first, then Urgency, then Importance, then the earliest Latest start, then the order of capture, each with a reason; while Voice only holds, only Tasks that need a Voice are ranked. Tasks left out only because of their Place, their Voice or Voice only are listed under **Not here** with the reason, and the urgent ones among them are shown above the ranking, except while Voice only holds. It can be filtered to the Tasks that need exactly a given Voice. Shown as **Now** in the app.
 
+**Day plan**:
+The Tasks you chose to do today, in order and across all Areas, with the time you set for them. There is one per day, and it is over at midnight in the Current time zone: Tasks left unfinished go back to the ranking unchanged, and nothing counts them. A Task can be in it when it can be done today, so also one whose Available from falls later today, or a Blocked one together with every Task that blocks it. While there is one, Now shows only its Tasks, in its order and still filtered by the Current Area, and lists the others under **Not in today's plan**. Its total counts each Task's Estimate plus the progress logged on it since it was planned, and Done Tasks stay in it. It never changes Available, Urgency or Importance.
+_Avoid_: Day list, daily plan, sprint, schedule, commitment
+
 **Waiting**:
 The Open, triaged Tasks that are not Available, listed under Now with why they wait: not yet Available, or Blocked by other Tasks. They are not ranked.
 
@@ -228,7 +232,7 @@ A moment ASYS tells you about something, such as an Activity about to start with
 The daily Reminder that lists the day's Activities and the Tasks that need you.
 
 **Today**:
-The day's Activities in order, with the Gaps between them.
+The day's Activities in order, with the Gaps between them, and where you pick the Day plan.
 
 **Weekly review**:
 A recurring Activity, Friday afternoon unless you change it, in which you empty the Inbox, handle Overdue Tasks, act on Delegate and Drop suggestions, look at untouched Time blocks and Check-ins coming due, and look at the coming week and its Occasions.

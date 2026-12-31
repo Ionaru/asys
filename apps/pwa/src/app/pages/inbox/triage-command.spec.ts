@@ -121,4 +121,21 @@ describe('triageCommand', () => {
       ),
     ).toEqual({ ...BARE, availableFrom: { date: '2026-10-06', time: '09:00' } });
   });
+
+  it('carries the date to add the Task to the Day plan of', () => {
+    expect(triageCommand(TASK, chosen(), '2026-10-04')).toEqual({
+      ...BARE,
+      addToDayPlan: '2026-10-04',
+    });
+  });
+
+  it('has no addToDayPlan key without a date', () => {
+    expect(triageCommand(TASK, chosen())).not.toHaveProperty('addToDayPlan');
+    expect(triageCommand(TASK, chosen(), undefined)).not.toHaveProperty('addToDayPlan');
+  });
+
+  it('is still null with a date while Importance or an Estimate is missing', () => {
+    expect(triageCommand(TASK, chosen({ importance: null }), '2026-10-04')).toBeNull();
+    expect(triageCommand(TASK, chosen({ estimateMinutes: null }), '2026-10-04')).toBeNull();
+  });
 });

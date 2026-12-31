@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { ChangeEntity, ChangeOp, type Change, type DomainState } from '../commands/command';
+import { sameDayPlan } from '../commands/day-plan-commands';
+import type { Settings } from '../settings';
 import { TaskStatus } from '../task';
 
 interface HasId {
@@ -9,6 +11,10 @@ interface HasId {
 
 const isLive = (status: TaskStatus): boolean => {
   return status === TaskStatus.Open || status === TaskStatus.Delegated;
+};
+
+const plannedIds = (settings: Settings): ReadonlySet<string> => {
+  return new Set(settings.dayPlan?.items.map((item) => item.taskId));
 };
 
 const upsert = <T extends HasId>(items: readonly T[], item: T): readonly T[] => {
@@ -34,7 +40,12 @@ const applyChange = (state: DomainState, change: Change): DomainState => {
         return { ...state, tasks: upsert(state.tasks, change.after) };
       }
 
-      const tasks = removeById(state.tasks, change.after.id);
+      // A Done Task of the Day plan stays in the working set.
+      const planned =
+        change.after.status === TaskStatus.Done && plannedIds(state.settings).has(change.after.id);
+      const tasks = planned
+        ? upsert(state.tasks, change.after)
+        : removeById(state.tasks, change.after.id);
       const links = state.links.some((link) => link.taskId === change.after.id)
         ? state.links.filter((link) => link.taskId !== change.after.id)
         : state.links;
@@ -75,9 +86,21 @@ const applyChange = (state: DomainState, change: Change): DomainState => {
     case ChangeEntity.Settings: {
       const same =
         change.after.timeZone === state.settings.timeZone &&
-        change.after.urgencyWindowDays === state.settings.urgencyWindowDays;
+        change.after.urgencyWindowDays === state.settings.urgencyWindowDays &&
+        sameDayPlan(change.after.dayPlan, state.settings.dayPlan);
 
-      return same ? state : { ...state, settings: change.after };
+      if (same) {
+        return state;
+      }
+
+      const planned = plannedIds(change.after);
+      const tasks = state.tasks.filter((task) => isLive(task.status) || planned.has(task.id));
+
+      return {
+        ...state,
+        settings: change.after,
+        tasks: tasks.length === state.tasks.length ? state.tasks : tasks,
+      };
     }
   }
 };

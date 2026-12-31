@@ -44,6 +44,7 @@ describe('outcomeMessage', () => {
     [RejectedReason.InvalidActiveHours, 'Check the Active hours.'],
     [RejectedReason.InvalidTimeZone, 'ASYS does not know that time zone.'],
     [RejectedReason.InvalidUrgencyWindow, 'Use 1 to 14 days.'],
+    [RejectedReason.InvalidDayPlan, 'Check the time for today.'],
     [RejectedReason.DuplicateId, GENERIC],
     [RejectedReason.InvalidNotes, GENERIC],
     [RejectedReason.InvalidPrivacy, GENERIC],

@@ -2,6 +2,7 @@
 import {
   applyChanges,
   type Change,
+  ChangeEntity,
   CommandTag,
   completeTask,
   type CompleteTask,
@@ -10,16 +11,20 @@ import {
   type DropTask,
   type Instant,
   isInInbox,
+  type SetDayPlan,
+  setDayPlan,
   triageTask,
   type TriageTask,
   type TransitionResult,
   TransitionResultTag,
 } from '@asys/domain';
 
-/** A command the Undo window can hold: a Done, a Triage or a Drop. */
-export type HeldCommand = CompleteTask | TriageTask | DropTask;
+import { withReadableZone } from './readable-zone';
 
-/** A Done, a Triage or a Drop kept back locally until the person's Undo window ends and the server has it. */
+/** A command the DataStore can hold: a Done, a Triage or a Drop of the Undo window, or a Day plan. */
+export type HeldCommand = CompleteTask | TriageTask | DropTask | SetDayPlan;
+
+/** A held command, applied locally until the server has it or it is let go. */
 export interface Hold {
   readonly key: string;
   readonly command: HeldCommand;
@@ -37,6 +42,8 @@ const transition = (state: DomainState, hold: Hold): TransitionResult => {
       return triageTask(state, command, hold.at);
     case CommandTag.DropTask:
       return dropTask(state, command, hold.at);
+    case CommandTag.SetDayPlan:
+      return setDayPlan(state, command, hold.at);
   }
 };
 
@@ -61,9 +68,20 @@ const changesOf = (state: DomainState, hold: Hold): readonly Change[] | null => 
     }
   }
 
-  const result = transition(state, hold);
+  const result = transition(withReadableZone(state), hold);
 
-  return result._tag === TransitionResultTag.Applied ? result.changes : null;
+  if (result._tag !== TransitionResultTag.Applied || result.changes.length === 0) {
+    return null;
+  }
+
+  // The rules read a time zone this device does not know as UTC, as the screens do; the stored one stays.
+  const { timeZone } = state.settings;
+
+  return result.changes.map((change) =>
+    change.entity === ChangeEntity.Settings
+      ? { ...change, after: { ...change.after, timeZone } }
+      : change,
+  );
 };
 
 /** The synced state with every hold applied in the order held; a hold that no longer applies is skipped. Returns `synced` itself when none applies. */
@@ -81,6 +99,6 @@ export const applyHolds = (synced: DomainState, holds: readonly Hold[]): DomainS
   return acc;
 };
 
-/** Whether the synced state still shows the held Task as the hold expects it (open, and for a Triage in the Inbox at the version it expects, if any), so the hold has work to do. */
+/** Whether the hold still has work to do on the synced state: the held Task is as the hold expects it (open, and for a Triage in the Inbox at the version it expects, if any), or the synced Day plan differs from the held one. */
 export const isStillHeld = (synced: DomainState, hold: Hold): boolean =>
   changesOf(synced, hold) !== null;

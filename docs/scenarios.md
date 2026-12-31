@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
 # Scenarios
 
-Thirteen real situations from the user's work as a manager, written as acceptance examples in the language of [CONTEXT.md](../CONTEXT.md) and consistent with the ADRs in [docs/adr](adr/). Each scenario quotes the original description, shows one example run with concrete 2026 dates, lists testable acceptance criteria, and names the steps that deliberately stay outside ASYS.
+Fourteen real situations, most from the user's work as a manager, written as acceptance examples in the language of [CONTEXT.md](../CONTEXT.md) and consistent with the ADRs in [docs/adr](adr/). Each scenario quotes the original description, shows one example run with concrete 2026 dates, lists testable acceptance criteria, and names the steps that deliberately stay outside ASYS.
 
 People, company names and email addresses in the examples are invented.
 
@@ -384,3 +384,26 @@ People, company names and email addresses in the examples are invented.
 **Manual by design:**
 - Making the calls: hands-free from the car, outside ASYS, with the numbers from the phone's own contacts; the Tasks only track that each call happened.
 - Reading Now: done as the drive starts, or before setting off after picking Voice only by hand; ASYS has no spoken or hands-free interface, and Voice only keeps anything that cannot be done while driving off the top of the screen.
+
+## S14. Picking the day's Tasks
+
+> At the start of each day, I would like to pick which tasks I want to do. The 'joy' of completing all tasks in a day might be a nice hook for the app: it's unrealistic that the list is ever completely empty.
+
+**Shape:** A Day plan picked on the Today screen from the Tasks of every Area, with a line where the Estimates fill the time set, which Now then follows until the last Task is Done.
+
+**How ASYS models it** (one example run with concrete 2026 dates and times):
+- Monday 21 December 2026, 08:30, time set to 1 h. The Areas are Work (Active hours weekdays 8 to 18) and Personal (evenings and weekends).
+- In the Picker's order: 'Client case for Bart' (Work, High, 15 min), 'Surface for the plasterer' (Personal, High, 15 min), 'Intranet: intake talk' (Work, Normal, 25 min), 'Find a trimmer' (Personal, Normal, 15 min), 'Find a plasterer' (Personal, Normal, 1 h, Blocked by 'Surface for the plasterer') and 'Intranet: agents' (Work, Low, 45 min). None has a Due.
+
+**Acceptance criteria:**
+1. The line falls after 'Intranet: intake talk' and reads '55 min of 1 h', because 'Find a trimmer' no longer fits; Personal Tasks are in the list although it is outside Personal's Active hours.
+2. Pulling 'Find a trimmer' above the line reads '1 h 10 of 1 h, 10 min over', and nothing stops it.
+3. Pulling 'Find a plasterer' above the line keeps 'Surface for the plasterer' with it; taking 'Surface for the plasterer' off then takes 'Find a plasterer' off as well.
+4. Once the day is started, Now at 09:00 ranks 'Client case for Bart' and 'Intranet: intake talk' in the Day plan's order, counts 'Surface for the plasterer' under Other Areas, and lists the Tasks outside the Day plan under Not in today's plan.
+5. Logging progress on 'Intranet: intake talk' down to 10 min and then marking it Done counts 25 min, not 10.
+6. Marking the last Work Task Done finishes Work's part (2 Tasks, 40 min), and marking the last Task of the Day plan Done finishes the day (3 Tasks, 55 min).
+7. At midnight the Day plan is over: a Task left unfinished is ranked again as before, with nothing that says it was planned.
+
+**Manual by design:**
+- Deciding what the day holds: ASYS proposes only where the line falls.
+- Pushing a Task out when another is pulled in: the total over the time is the only nudge.

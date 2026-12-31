@@ -150,11 +150,14 @@ export class TaskDraftSaver {
   /** Title and Notes as last committed. */
   readonly committed: Signal<CommittedText> = this.#committed.asReadonly();
 
-  /** The stored Task; undefined while it is not in the store. */
+  /** The stored Task; undefined while it is not in the store, and once it is Done. */
   readonly task: Signal<Task | undefined> = computed(() => {
     const id = this.#taskId();
 
-    return this.#dataStore.state()?.tasks.find((task) => task.id === id);
+    // A Done Task of today's Day plan stays in the store, but is not edited.
+    return this.#dataStore
+      .state()
+      ?.tasks.find((task) => task.id === id && task.status !== TaskStatus.Done);
   });
 
   /** What the last save of this visit came to. */

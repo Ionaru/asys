@@ -25,7 +25,7 @@ const domainState = (timeZone: string, urgencyWindowDays: number): DomainState =
   links: [],
   areas: [],
   reviewItems: [],
-  settings: { timeZone, urgencyWindowDays },
+  settings: { timeZone, urgencyWindowDays, dayPlan: null },
 });
 
 const must = <T>(value: T | null | undefined, what = 'value'): T => {

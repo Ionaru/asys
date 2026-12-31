@@ -17,13 +17,19 @@ import {
 import {
   automaticAreaIds,
   canLogProgress,
-  formatMinutes,
+  DayFinishTag,
+  dayFinishedBy,
+  dayPlanTallyText,
+  dayPlanTotalText,
+  type DomainState,
   formatMoment,
+  hasPlannableTask,
   inboxTasks,
   isOverdue,
   makeAreaPick,
   type RankedTask,
   type Task,
+  taskCountText,
   toLocalDateTime,
   waitingSummary,
 } from '@asys/domain';
@@ -31,23 +37,29 @@ import {
 import { CommandOutcomeTag } from '../../core/api/data-api';
 import { AreaPickStore } from '../../core/data/area-pick-store';
 import { CommandAttempts } from '../../core/data/command-attempts';
-import { DataStore, SyncStatus, zoneOrUtc } from '../../core/data/data-store';
+import { DataStore, SyncStatus } from '../../core/data/data-store';
+import { DayFinishes } from '../../core/data/day-finish';
+import { DayPlanSaver } from '../../core/data/day-plan-saver';
 import { DoneOrigin, UndoKind, UndoWindow } from '../../core/data/undo-window';
 import { estimateNowText, logProgressCommand } from '../../core/data/log-progress';
 import { outcomeMessage } from '../../core/data/outcome-message';
+import { withReadableZone, zoneOrUtc } from '../../core/data/readable-zone';
 import { Clock } from '../../core/platform/clock';
+import { Haptics } from '../../core/platform/haptics';
 import { Motion, MotionDuration, MotionEasing } from '../../core/platform/motion';
 import { TaskMorph } from '../../core/platform/task-morph';
 import {
   type NowAreaControl,
   type NowCard,
   type NowDone,
+  type NowFinish,
   type NowOtherArea,
   type NowRow,
   NowTemplate,
   type NowSwipeDone,
-  type NowWaitingRow,
 } from '../../components/templates/now-template/now-template';
+import type { SetAsideItem } from '../../components/molecules/set-aside-list/set-aside-list';
+import { estimateText } from '../../components/support/estimate-text';
 import { byAreaName } from '../../core/data/area-order';
 import {
   areaNamesText,
@@ -60,6 +72,16 @@ import { collapseRow, expandRow } from './row-motion';
 /** Staggers the exit of a Done card after its check starts drawing. */
 const EXIT_DELAY_MS = 100;
 
+const DAY_HEADING = 'Today is done';
+
+/** What a Done finished, with the key of its Undo window. */
+interface Finishing {
+  readonly tag: DayFinishTag;
+  readonly key: string;
+  readonly heading: string;
+  readonly tally: string;
+}
+
 const EXIT_KEYFRAMES: Keyframe[] = [
   { translate: '0 0', opacity: 1 },
   { translate: '100% 0', opacity: 0 },
@@ -70,7 +92,10 @@ const RISE_KEYFRAMES: Keyframe[] = [
   { opacity: 1, translate: '0 0' },
 ];
 
-/** What to do now: the top pick with its actions, the other ranked Tasks, and the ones that wait. */
+/**
+ * What to do now: the top pick with its actions, the other ranked Tasks, and the ones that wait. With a Day
+ * plan it shows the plan and nothing else, and its finish.
+ */
 @Component({
   selector: 'app-now',
   imports: [NowTemplate],
@@ -80,10 +105,15 @@ const RISE_KEYFRAMES: Keyframe[] = [
       [moment]="moment()"
       [datetime]="momentDatetime()"
       [areaControl]="areaControl()"
-      [statusLine]="statusLine()"
+      [statusLine]="dayPlanSaver.message() || statusLine()"
+      [announcement]="announcement()"
+      [planLine]="planLine()"
       [loaded]="dataStore.now() !== null"
       [loadFailed]="dataStore.status() === Status.Failed"
       [card]="card()"
+      [noCardText]="noCardText()"
+      [dayFinish]="dayFinish()"
+      [areaFinish]="areaFinish()"
       [leaving]="leaving() !== null"
       [inboxTaskCount]="inboxTaskCount()"
       [rows]="rows()"
@@ -91,6 +121,9 @@ const RISE_KEYFRAMES: Keyframe[] = [
       [waiting]="waiting()"
       [waitingSummary]="waitingLine()"
       [(waitingExpanded)]="waitingExpanded"
+      [outside]="outside()"
+      [outsideSummary]="outsideSummary()"
+      [(outsideExpanded)]="outsideExpanded"
       (retry)="dataStore.refresh()"
       (areaPicked)="pickArea($event)"
       (otherAreaPicked)="pickOtherArea($event)"
@@ -124,6 +157,12 @@ export class Now {
 
   readonly #document = inject(DOCUMENT);
 
+  readonly #haptics = inject(Haptics);
+
+  readonly #dayFinishes = inject(DayFinishes);
+
+  protected readonly dayPlanSaver = inject(DayPlanSaver);
+
   protected readonly Status = SyncStatus;
 
   readonly #morphId = inject(TaskMorph).taskId;
@@ -132,7 +171,15 @@ export class Now {
 
   protected readonly waitingExpanded = signal(false);
 
+  protected readonly outsideExpanded = signal(false);
+
+  /** The key of the Undo window whose finish this screen celebrates, so one it only shows stands still. */
+  readonly #celebrating = signal<string | null>(null);
+
   protected readonly statusLine = signal('');
+
+  /** The finish, for screen readers: the screen shows it itself. */
+  protected readonly announcement = signal('');
 
   /** Whether focus is inside the open Log progress form, tracked from its focus events. */
   protected focusInside = false;
@@ -277,7 +324,7 @@ export class Now {
       reason: top.reasonText,
       importance: top.reason.importance,
       overdue: top.reason.overdue,
-      estimate: this.#estimateText(top.task),
+      estimate: estimateText(top.task),
       area: this.#areaName(top.task),
       morph: this.#morphId() === id,
       canLogProgress: this.#canLogProgress(id),
@@ -298,7 +345,7 @@ export class Now {
         reason: item.reasonText,
         importance: item.reason.importance,
         overdue: item.reason.overdue,
-        estimate: this.#estimateText(item.task),
+        estimate: estimateText(item.task),
         morph: this.#morphId() === id,
         canLogProgress: this.#canLogProgress(id),
         busy: this.#busy(id),
@@ -308,18 +355,154 @@ export class Now {
   );
 
   /** The Tasks in the Waiting section as the template shows them. */
-  protected readonly waiting = computed<readonly NowWaitingRow[]>(() =>
+  protected readonly waiting = computed<readonly SetAsideItem[]>(() =>
     (this.dataStore.now()?.waiting ?? []).map((item) => ({
       id: item.task.id,
       title: item.task.title,
       reason: item.reasonText,
-      estimate: this.#estimateText(item.task),
+      estimate: estimateText(item.task),
       overdue: this.#overdue(item.task),
       morph: this.#morphId() === item.task.id,
     })),
   );
 
+  /** The state with a time zone the rules can read; null without state. */
+  readonly #zoned = computed<DomainState | null>(() => {
+    const state = this.dataStore.state();
+
+    return state === null ? null : withReadableZone(state);
+  });
+
+  /** The line that links to Today: the plan in numbers, or the question to make one. */
+  protected readonly planLine = computed<string | null>(() => {
+    const state = this.#zoned();
+
+    if (state === null) {
+      return null;
+    }
+
+    const plan = this.dataStore.dayPlan();
+    const summary = this.dataStore.planSummary();
+
+    if (plan === null || summary === null) {
+      return hasPlannableTask(state, this.#clock.now()) ? "Pick today's Tasks" : null;
+    }
+    if (summary.finished) {
+      return null;
+    }
+    if (summary.count === 0) {
+      return 'Today: no Tasks picked';
+    }
+
+    const total = dayPlanTotalText(summary.minutes, plan.minutes);
+
+    return `Today: ${summary.doneCount} of ${taskCountText(summary.count)} Done, ${total}`;
+  });
+
+  protected readonly noCardText = computed(() => {
+    const summary = this.dataStore.planSummary();
+
+    if (summary === null) {
+      return 'Nothing to do right now.';
+    }
+
+    return summary.count === 0 ? "Today's plan is empty." : "Nothing from today's plan right now.";
+  });
+
+  /** What the pending Done finished: the whole Day plan, an Area's part of it, or nothing. */
+  readonly #finishing = computed<Finishing | null>(() => {
+    const pending = this.#undoWindow.pending();
+    const state = this.#zoned();
+
+    if (state === null || pending?.kind !== UndoKind.Done) {
+      return null;
+    }
+
+    const finish = dayFinishedBy(state, this.#clock.now(), pending.taskId);
+
+    if (finish === null) {
+      return null;
+    }
+
+    let heading = DAY_HEADING;
+
+    if (finish._tag === DayFinishTag.Area) {
+      const name = this.#areaNames().get(finish.areaId);
+
+      if (name === undefined) {
+        return null;
+      }
+      heading = `${name} is done for today`;
+    }
+
+    return {
+      tag: finish._tag,
+      key: pending.windowKey,
+      heading,
+      tally: dayPlanTallyText(finish.count, finish.minutes),
+    };
+  });
+
+  /** The finish of the whole Day plan, which shows for as long as the plan is finished. */
+  protected readonly dayFinish = computed<NowFinish | null>(() => {
+    const summary = this.dataStore.planSummary();
+
+    if (summary === null || !summary.finished) {
+      return null;
+    }
+
+    const key = this.#undoWindow.pending()?.windowKey ?? '';
+
+    return {
+      key,
+      heading: DAY_HEADING,
+      tally: dayPlanTallyText(summary.count, summary.minutes),
+      celebrate: key === this.#celebrating(),
+    };
+  });
+
+  /** The finish of one Area, while the Undo window of its Done is open and its card has left. */
+  protected readonly areaFinish = computed<NowFinish | null>(() => {
+    const finishing = this.#finishing();
+
+    if (finishing?.tag !== DayFinishTag.Area || this.leaving() !== null) {
+      return null;
+    }
+
+    const { key, heading, tally } = finishing;
+
+    return { key, heading, tally, celebrate: key === this.#celebrating() };
+  });
+
+  /** The Tasks outside the Day plan as the template shows them, with their Area before the reason. */
+  protected readonly outside = computed<readonly SetAsideItem[]>(() =>
+    (this.dataStore.now()?.outside ?? []).map((item) => {
+      const area = this.#areaName(item.task);
+
+      return {
+        id: item.task.id,
+        title: item.task.title,
+        reason: area === null ? item.reasonText : `${area} · ${item.reasonText}`,
+        importance: item.reason.importance,
+        estimate: estimateText(item.task),
+        overdue: item.reason.overdue,
+        morph: this.#morphId() === item.task.id,
+      };
+    }),
+  );
+
+  protected readonly outsideSummary = computed<string | null>(() => {
+    const overdue = this.outside().filter((item) => item.overdue).length;
+
+    return overdue === 0 ? null : `${overdue} Overdue`;
+  });
+
   constructor() {
+    // An Undo made while another screen showed: the same Done again has the same window key, so forget it.
+    if (this.#undoWindow.undone()?.kind === UndoKind.Done && this.#undoWindow.pending() === null) {
+      this.#dayFinishes.reset();
+    }
+
     effect(() => {
       const open = this.#openFormId() !== null;
       untracked(() => {
@@ -344,6 +527,8 @@ export class Now {
         if (undone.kind !== UndoKind.Done) {
           return;
         }
+        this.#dayFinishes.reset();
+        this.announcement.set('');
         this.#displaced = this.#rowsToExpand.get(undone.taskId) ?? null;
         this.#rowsToExpand.delete(undone.taskId);
         if (this.leaving()?.task.id === undone.taskId) {
@@ -352,10 +537,37 @@ export class Now {
         this.#riseRestored(undone.taskId);
       });
     });
+
+    // A Done that was not applied after all takes back the finish it announced.
+    effect(() => {
+      if (this.#undoWindow.failure() !== null) {
+        this.announcement.set('');
+      }
+    });
+
+    // A finish is celebrated once, and only once it shows: after the card's exit.
+    effect(() => {
+      const finishing = this.#finishing();
+      const leaving = this.leaving();
+
+      untracked(() => {
+        if (finishing === null || leaving !== null || !this.#dayFinishes.claim(finishing.key)) {
+          return;
+        }
+        this.#celebrating.set(finishing.key);
+        if (finishing.tag === DayFinishTag.Day) {
+          this.#haptics.celebrate();
+        } else {
+          this.#haptics.tick();
+        }
+        this.announcement.set(`${finishing.heading}: ${finishing.tally}.`);
+      });
+    });
   }
 
   /** Picks the Area for the rest of its stretch, or goes back to Automatic with null. */
   protected pickArea(areaId: string | null): void {
+    this.dayPlanSaver.clearMessage();
     const state = this.dataStore.state();
 
     if (state === null) {
@@ -428,10 +640,6 @@ export class Now {
     return this.#formOpenFor(taskId) ? this.#estimateOf(taskId) : null;
   }
 
-  #estimateText(task: Task): string {
-    return task.estimateMinutes === null ? '' : formatMinutes(task.estimateMinutes);
-  }
-
   #overdue(task: Task): boolean {
     return isOverdue(task, this.#clock.now(), this.#timeZone());
   }
@@ -501,7 +709,9 @@ export class Now {
     }
     this.#endExit();
     const seq = ++this.#doneSeq;
+    this.dayPlanSaver.clearMessage();
     this.statusLine.set('');
+    this.announcement.set('');
 
     const top = this.displayed();
     const card = this.#cardElement();
@@ -539,6 +749,7 @@ export class Now {
   }
 
   protected async saveProgress(minutes: number): Promise<void> {
+    this.dayPlanSaver.clearMessage();
     const taskId = this.#logProgressFor();
     if (taskId === null || this.#busy(taskId)) {
       return;

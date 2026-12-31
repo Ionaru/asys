@@ -32,6 +32,15 @@ describe('Icon', () => {
     expect(REGULAR_ICONS[name].iconName).toBe(name);
   });
 
+  it.each([
+    [IconName.GripDotsVertical, 'grip-dots-vertical'],
+    [IconName.ArrowUp, 'arrow-up'],
+    [IconName.ArrowDown, 'arrow-down'],
+  ])('has %s for moving a Task', (name, glyph) => {
+    expect(name).toBe(glyph);
+    expect(REGULAR_ICONS[name].iconName).toBe(glyph);
+  });
+
   it('has Solid glyphs for the three tabs only, each of the same name', () => {
     expect(Object.keys(SOLID_ICONS).sort()).toEqual(
       [IconName.Bullseye, IconName.CalendarDay, IconName.Inbox].sort(),

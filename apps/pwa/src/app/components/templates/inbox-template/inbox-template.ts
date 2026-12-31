@@ -32,6 +32,7 @@ import {
 import {
   type AreaChoice,
   TriageCard,
+  type TriageDayPlan,
   type TriageDraft,
   type TriageReason,
 } from '../../organisms/triage-card/triage-card';
@@ -154,6 +155,12 @@ export class InboxTemplate {
 
   /** The card's values. */
   readonly draft = model.required<TriageDraft>();
+
+  /** Today's Day plan as the card would leave it; null hides Add to today. */
+  readonly todayPlan = input<TriageDayPlan | null>(null);
+
+  /** Whether the card has Add to today ticked. */
+  readonly addToToday = model<boolean>(false);
 
   /** Asks to load the state again. */
   readonly retry = output();

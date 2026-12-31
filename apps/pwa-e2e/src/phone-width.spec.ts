@@ -86,7 +86,7 @@ test('No sideways scroll on the Task screens at phone width', async ({ page }) =
   const heading = (name: string): Locator => page.getByRole('heading', { level: 1, name });
   const screens: readonly (readonly [string, Locator])[] = [
     ['/now', page.locator('a.asys-task-row').filter({ hasText: TRIAGED_URL_TITLE })],
-    ['/today', heading('Today')],
+    ['/today', heading("Pick today's Tasks")],
     [
       '/inbox',
       page.getByRole('region', { name: 'Task to triage' }).getByRole('textbox', { name: 'Title' }),

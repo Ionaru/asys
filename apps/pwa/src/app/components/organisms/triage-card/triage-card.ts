@@ -13,9 +13,10 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import type { DateSpec, Importance, LocalDate } from '@asys/domain';
+import { type DateSpec, dayPlanTotalText, type Importance, type LocalDate } from '@asys/domain';
 
 import { Button, ButtonSize, ButtonVariant } from '../../atoms/button/button';
+import { Checkbox } from '../../atoms/checkbox/checkbox';
 import { FieldError } from '../../atoms/field-error/field-error';
 import { IconName } from '../../atoms/icon/icon';
 import { Input, InputVariant } from '../../atoms/input/input';
@@ -49,6 +50,12 @@ export interface AreaChoice {
   readonly name: string;
 }
 
+/** What today's Day plan would come to, against the minutes set for the day. */
+export interface TriageDayPlan {
+  readonly total: number;
+  readonly minutes: number;
+}
+
 /** The reason line once Importance and an Estimate are chosen: what Now would say. */
 export interface TriageReason {
   readonly importance: Importance;
@@ -65,6 +72,7 @@ let nextId = 0;
   selector: 'asys-triage-card',
   imports: [
     Button,
+    Checkbox,
     ChoiceRow,
     DateField,
     EstimatePicker,
@@ -101,7 +109,13 @@ export class TriageCard {
 
   protected readonly importanceOptions = IMPORTANCE_OPTIONS;
 
-  protected readonly titleErrorId = `asys-triage-${nextId++}-title-error`;
+  readonly #id = `asys-triage-${nextId++}`;
+
+  protected readonly titleErrorId = `${this.#id}-title-error`;
+
+  protected readonly todayLabelId = `${this.#id}-today-label`;
+
+  protected readonly todayTotalId = `${this.#id}-today-total`;
 
   /** The Task's id: the shell's focus marker, and the Title's morph hook. */
   readonly taskId = input.required<string>();
@@ -129,6 +143,11 @@ export class TriageCard {
 
   readonly draft = model.required<TriageDraft>();
 
+  /** Today's Day plan with this Task in it; null hides Add to today. */
+  readonly todayPlan = input<TriageDayPlan | null>(null);
+
+  readonly addToToday = model<boolean>(false);
+
   /** Emits when the person asks for more actions on this Task. */
   readonly more = output();
 
@@ -146,6 +165,14 @@ export class TriageCard {
   protected readonly estimateNeed = computed(() =>
     this.#need(this.draft().estimateMinutes !== null),
   );
+
+  protected readonly todayTotal = computed(() => {
+    const plan = this.todayPlan();
+
+    return plan === null
+      ? null
+      : { text: dayPlanTotalText(plan.total, plan.minutes), over: plan.total > plan.minutes };
+  });
 
   protected readonly hintText = computed(() => {
     const { importance, estimateMinutes } = this.draft();
@@ -178,6 +205,10 @@ export class TriageCard {
   protected typeNotes(event: Event): void {
     this.#notesAsked.set(true);
     this.edit('notes', (event.target as HTMLTextAreaElement).value);
+  }
+
+  protected tickToday(event: Event): void {
+    this.addToToday.set((event.target as HTMLInputElement).checked);
   }
 
   protected addNotes(): void {

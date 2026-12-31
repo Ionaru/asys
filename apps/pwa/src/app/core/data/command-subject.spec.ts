@@ -8,11 +8,22 @@ import {
   type Command,
 } from '@asys/domain';
 
-import { SETTINGS_SUBJECT, commandSubject } from './command-subject';
+import {
+  DAY_PLAN_SUBJECT,
+  SETTINGS_SUBJECT,
+  commandSubject,
+  writtenSubjects,
+} from './command-subject';
 
 describe('SETTINGS_SUBJECT', () => {
   it('is settings', () => {
     expect(SETTINGS_SUBJECT).toBe('settings');
+  });
+});
+
+describe('DAY_PLAN_SUBJECT', () => {
+  it('is day-plan', () => {
+    expect(DAY_PLAN_SUBJECT).toBe('day-plan');
   });
 });
 
@@ -96,7 +107,33 @@ describe('commandSubject', () => {
       command: { _tag: CommandTag.SetUrgencyWindow, days: 3 },
       expected: SETTINGS_SUBJECT,
     },
+    {
+      name: 'SetDayPlan acts on the Day plan subject',
+      command: { _tag: CommandTag.SetDayPlan, date: '2026-10-14', minutes: 60, taskIds: ['t1'] },
+      expected: DAY_PLAN_SUBJECT,
+    },
   ])('$name', ({ command, expected }) => {
     expect(commandSubject(command)).toBe(expected);
+  });
+});
+
+describe('writtenSubjects', () => {
+  const triage: Command = {
+    _tag: CommandTag.TriageTask,
+    taskId: 't1',
+    importance: Importance.Normal,
+    estimateMinutes: 30,
+  };
+
+  it('is the Task and the Day plan for a Triage that adds to it', () => {
+    expect(writtenSubjects({ ...triage, addToDayPlan: '2026-10-14' })).toEqual([
+      't1',
+      DAY_PLAN_SUBJECT,
+    ]);
+  });
+
+  it('is the own subject for any other command', () => {
+    expect(writtenSubjects(triage)).toEqual(['t1']);
+    expect(writtenSubjects({ _tag: CommandTag.DropTask, taskId: 't2' })).toEqual(['t2']);
   });
 });

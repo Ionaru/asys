@@ -67,7 +67,7 @@ const reviewItem = {
   resolvedAt: null,
 };
 
-const settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 };
+const settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null };
 
 const capture: Command = {
   _tag: CommandTag.CaptureTask,
@@ -403,6 +403,62 @@ describe('DataApi', () => {
         _tag: HttpOutcomeTag.Failed,
         status: 401,
         errorTag: 'Unauthorized',
+      });
+    });
+  });
+
+  describe('the Day plan of the Settings', () => {
+    // As an older server sends the Settings: no dayPlan key.
+    const { dayPlan: _dayPlan, ...olderSettings } = settings;
+
+    const planned = {
+      ...settings,
+      dayPlan: { date: '2026-10-14', minutes: 60, items: [{ taskId: 't1', loggedMinutes: 5 }] },
+    };
+
+    it.each([
+      ['reads Settings without dayPlan in a snapshot as null', olderSettings, settings],
+      ['keeps the Day plan of a snapshot', planned, planned],
+    ])('%s', async (_name, sent, expected) => {
+      const result = api.snapshot();
+
+      http.expectOne('/v1/snapshot').flush({
+        seq: 1,
+        tasks: [],
+        blockers: [],
+        areas: [],
+        reviewItems: [],
+        settings: sent,
+      } as object | null);
+
+      const outcome = await result;
+
+      expect(outcome._tag).toBe(HttpOutcomeTag.Ok);
+      if (outcome._tag === HttpOutcomeTag.Ok) {
+        expect(outcome.value.state.settings).toStrictEqual(expected);
+      }
+    });
+
+    it('reads a Settings change without dayPlan as null and keeps a Day plan', async () => {
+      const result = api.changes(12);
+
+      http.expectOne('/v1/changes?after=12').flush({
+        seq: 14,
+        entries: [
+          { entity: 'settings', op: 'put', seq: 13, after: olderSettings },
+          { entity: 'settings', op: 'put', seq: 14, after: planned },
+        ],
+      } as object | null);
+
+      expect(await result).toEqual({
+        _tag: HttpOutcomeTag.Ok,
+        value: {
+          seq: 14,
+          entries: [
+            { entity: 'settings', op: 'put', seq: 13, after: settings },
+            { entity: 'settings', op: 'put', seq: 14, after: planned },
+          ],
+        },
       });
     });
   });

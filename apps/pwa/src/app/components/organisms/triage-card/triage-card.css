@@ -68,6 +68,37 @@
   }
 }
 
+/* A row like the others above it; after the rows' own rule, so flex wins. */
+.asys-triage__today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--tap-target-large);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  [data-theme='drive'] & {
+    min-height: var(--tap-target-drive);
+  }
+}
+
+.asys-triage__today-label {
+  flex: 1 1 auto;
+}
+
+.asys-triage__today-total {
+  color: var(--ink-muted);
+  font-size: var(--font-size-reason);
+  line-height: var(--line-height-reason);
+}
+
+.asys-triage__today-total--over {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* The footer's line meets the last row, as the line above the first row meets the card's content. */
 .asys-triage__footer {
   margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;

@@ -9,7 +9,7 @@ const AMS = 'Europe/Amsterdam';
 
 const at = (iso: string) => Date.parse(iso);
 
-const settings: Settings = { timeZone: AMS, urgencyWindowDays: 2 };
+const settings: Settings = { timeZone: AMS, urgencyWindowDays: 2, dayPlan: null };
 
 describe('isUrgent', () => {
   const x = aTask({ id: 'X', due: { date: '2026-10-16', time: '10:00' }, estimateMinutes: null });
@@ -42,7 +42,7 @@ describe('isUrgent', () => {
   });
 
   it('follows the urgency window setting', () => {
-    const narrow: Settings = { timeZone: AMS, urgencyWindowDays: 1 };
+    const narrow: Settings = { timeZone: AMS, urgencyWindowDays: 1, dayPlan: null };
     expect(isUrgent(x, [x], [], at('2026-10-14T08:00:00.000Z'), narrow)).toBe(false);
   });
 

@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+<span class="asys-day-finish__emblem" aria-hidden="true">
+  <span class="asys-day-finish__mark">
+    <svg class="asys-day-finish__check" viewBox="0 0 24 24">
+      <path
+        pathLength="1"
+        d="M5 12.5l4.5 4.5L19 7.5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </span>
+  @if (celebrate() && !small()) {
+    @for (dot of dots; track dot) {
+      <span class="asys-day-finish__dot" aria-hidden="true"></span>
+    }
+  }
+</span>
+<h2
+  asys-text
+  class="asys-day-finish__heading"
+  [textStyle]="small() ? Styles.BodyStrong : Styles.Title"
+>
+  {{ heading() }}
+</h2>
+<p asys-text class="asys-day-finish__tally" [textStyle]="Styles.Reason">{{ tally() }}</p>

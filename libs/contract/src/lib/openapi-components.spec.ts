@@ -62,6 +62,7 @@ const commandMembers = [
   'SetTimeZoneCommand',
   'SetUrgencyWindowCommand',
   'ResolveReviewItemCommand',
+  'SetDayPlanCommand',
 ];
 
 const expectedNames = [
@@ -75,6 +76,8 @@ const expectedNames = [
   'ReviewSubject',
   'ReviewItem',
   'Settings',
+  'DayPlan',
+  'DayPlanItem',
   'Changes',
   'Snapshot',
   'Meta',
@@ -141,8 +144,8 @@ describe('OpenAPI component names', () => {
     expect(JSON.stringify(spec)).not.toContain('"important"');
   });
 
-  it('models Command as a union of its 13 named members', () => {
-    expect(schemas['Command']?.anyOf).toHaveLength(13);
+  it('models Command as a union of its 14 named members', () => {
+    expect(schemas['Command']?.anyOf).toHaveLength(14);
     const refs = (schemas['Command']?.anyOf ?? []).map((node) => node.$ref).sort();
 
     expect(refs).toEqual(commandMembers.map((name) => ref(name).$ref).sort());

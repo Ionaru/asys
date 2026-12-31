@@ -1,0 +1,112 @@
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+<p asys-text class="today__date" [textStyle]="TextStyle.Reason">{{ date() }}</p>
+<h1 asys-text class="asys-page__title today__title" tabindex="-1" [textStyle]="TextStyle.Title">
+  {{ started() ? "Today's Tasks" : "Pick today's Tasks" }}
+</h1>
+<p asys-text class="asys-page__status today__status" role="status">{{ statusLine() }}</p>
+<p class="today__announcement asys-visually-hidden" role="status">{{ announcement() }}</p>
+@if (loaded()) {
+  @if (empty()) {
+    <p asys-text class="today__text">No Tasks to plan. Capture one, or triage your Inbox.</p>
+    @if (inboxTaskCount() > 0) {
+      <p asys-text class="today__text">
+        <a asys-link routerLink="/inbox">
+          {{
+            inboxTaskCount() === 1
+              ? '1 Task waits for Triage.'
+              : inboxTaskCount() + ' Tasks wait for Triage.'
+          }}
+        </a>
+      </p>
+    }
+  } @else {
+    <div class="today__time">
+      <asys-estimate-picker
+        legend="How much time for Tasks today?"
+        [layout]="Layouts.Ruler"
+        [choices]="timeChoices"
+        [value]="minutes()"
+        (valueChange)="minutesPicked.emit($event)"
+      />
+    </div>
+    <div cdkDropListGroup>
+      <h2 asys-text class="today__caption" [textStyle]="TextStyle.Label">Today</h2>
+      <ul
+        class="today__list today__list--above"
+        cdkDropList
+        (cdkDropListDropped)="drop($event, true)"
+      >
+        @for (row of above(); track row.id) {
+          <li
+            class="today__item"
+            cdkDrag
+            cdkDragLockAxis="y"
+            [cdkDragData]="row.id"
+            [cdkDragDisabled]="row.done"
+          >
+            <asys-plan-row
+              [row]="row"
+              [above]="true"
+              (move)="moved.emit({ taskId: row.id, above: true })"
+              (reorder)="stepped.emit({ taskId: row.id, step: $event })"
+            />
+          </li>
+        }
+      </ul>
+      <asys-plan-line class="today__line" [text]="total()" [over]="over()" />
+      <h2 asys-text class="today__caption" [textStyle]="TextStyle.Label">Not today</h2>
+      <ul
+        class="today__list today__list--below"
+        cdkDropList
+        (cdkDropListDropped)="drop($event, false)"
+      >
+        @for (row of below(); track row.id) {
+          <li class="today__item" cdkDrag cdkDragLockAxis="y" [cdkDragData]="row.id">
+            <asys-plan-row
+              [row]="row"
+              [above]="false"
+              (move)="moved.emit({ taskId: row.id, above: false })"
+              (reorder)="stepped.emit({ taskId: row.id, step: $event })"
+            />
+          </li>
+        }
+      </ul>
+    </div>
+    @if (!started()) {
+      <button
+        asys-button
+        type="button"
+        class="today__start"
+        [variant]="Variants.Primary"
+        [size]="Sizes.Large"
+        [block]="true"
+        [disabled]="!canStart()"
+        (click)="start.emit()"
+      >
+        Start the day
+      </button>
+    }
+    <p asys-text class="today__summary" [textStyle]="TextStyle.Reason">{{ summary() }}</p>
+    @if (started()) {
+      <p asys-text class="today__now">
+        <a asys-link routerLink="/now" [block]="true">Go to Now</a>
+      </p>
+    }
+  }
+  @if (notPossible().length > 0) {
+    <section
+      asys-collapsible-section
+      class="today__not-possible"
+      [icon]="Icons.HourglassHalf"
+      [title]="'Not possible today'"
+      [count]="notPossible().length"
+      [(expanded)]="notPossibleExpanded"
+    >
+      @if (notPossibleExpanded()) {
+        <ul asys-set-aside-list [items]="notPossible()"></ul>
+      }
+    </section>
+  }
+} @else {
+  <asys-load-state [failed]="loadFailed()" (retry)="retry.emit()" />
+}

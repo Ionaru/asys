@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "01f9f4e9-07f8-4eab-b7d6-f266cb37f355",
+  "prevIds": [
+    "bffb706a-0eed-4d5d-a7a5-fa6e5d2a9f68"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "settings",
+        "day_plan"
+      ],
+      "writes": [
+        "s|col|public.settings.day_plan",
+        "n|col|public.settings.day_plan",
+        "e|col|public.settings.day_plan"
+      ],
+      "reads": [
+        "n|tbl|public.settings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "settings",
+        "name": "day_plan",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

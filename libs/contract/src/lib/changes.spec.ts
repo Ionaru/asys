@@ -70,7 +70,7 @@ const reviewItem: ReviewItem = {
   resolvedAt: null,
 };
 
-const settings: Settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 };
+const settings: Settings = { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null };
 
 const entries: readonly (readonly [string, ChangeEntry])[] = [
   ['task put', { seq: 1, entity: ChangeEntity.Task, op: ChangeOp.Put, id: task.id, after: task }],

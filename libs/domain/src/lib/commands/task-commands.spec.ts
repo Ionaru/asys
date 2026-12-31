@@ -2,12 +2,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { aLink, aState, aTask, anArea } from '../../test/builders';
+import { currentPlannedTasks } from '../day-plan';
+import type { DayPlan, DayPlanItem, Settings } from '../settings';
 import { type Task, TaskStatus } from '../task';
 import {
   type Change,
   type EditTask,
   type TaskPatch,
   type TransitionResult,
+  type TriageTask,
   ChangeEntity,
   ChangeOp,
   CommandTag,
@@ -26,6 +29,7 @@ import {
   triageTask,
 } from './task-commands';
 import { Importance, TaskKind } from '../task/task';
+import { applyChanges } from '../working-set';
 
 const now = Date.parse('2026-10-14T08:00:00.000Z');
 
@@ -1096,5 +1100,297 @@ describe('purity', () => {
     const after = taskAfter(results[4] as TransitionResult);
     expect(after).not.toBe(t1);
     expect(t1.status).toBe(TaskStatus.Open);
+  });
+});
+
+const planItem = (taskId: string, loggedMinutes = 0): DayPlanItem => ({ taskId, loggedMinutes });
+
+const dayPlanOf = (items: readonly DayPlanItem[], date = '2026-10-14'): DayPlan => ({
+  date,
+  minutes: 120,
+  items,
+});
+
+const settingsWith = (dayPlan: DayPlan | null): Settings => ({
+  timeZone: 'Europe/Amsterdam',
+  urgencyWindowDays: 5,
+  dayPlan,
+});
+
+const settingsPut = (dayPlan: DayPlan) => ({
+  entity: ChangeEntity.Settings,
+  op: ChangeOp.Put,
+  after: settingsWith(dayPlan),
+});
+
+const taskPut = (after: Task) => ({
+  entity: ChangeEntity.Task,
+  op: ChangeOp.Put,
+  id: after.id,
+  after,
+});
+
+describe('triageTask with addToDayPlan', () => {
+  const inbox = aTask({ id: 't1', estimateMinutes: null, importance: null });
+
+  const triaged: Task = {
+    ...inbox,
+    estimateMinutes: 30,
+    importance: Importance.Normal,
+    version: 2,
+  };
+
+  const triage = (overrides: Partial<TriageTask> = {}): TriageTask => ({
+    _tag: CommandTag.TriageTask,
+    taskId: 't1',
+    importance: Importance.Normal,
+    estimateMinutes: 30,
+    addToDayPlan: '2026-10-14',
+    ...overrides,
+  });
+
+  const run = (dayPlan: DayPlan | null, command: TriageTask, task: Task = inbox) =>
+    triageTask(aState({ tasks: [task], settings: settingsWith(dayPlan) }), command, now);
+
+  it('appends the Task last in the Day plan of that date, after the Task put', () => {
+    const plan = dayPlanOf([planItem('a', 10), planItem('b')]);
+
+    expect(run(plan, triage())).toEqual({
+      _tag: TransitionResultTag.Applied,
+      changes: [
+        taskPut(triaged),
+        settingsPut(dayPlanOf([planItem('a', 10), planItem('b'), planItem('t1')])),
+      ],
+    });
+  });
+
+  it('appends to an empty Day plan of that date', () => {
+    expect(changesOf(run(dayPlanOf([]), triage()))).toEqual([
+      taskPut(triaged),
+      settingsPut(dayPlanOf([planItem('t1')])),
+    ]);
+  });
+
+  it('compares the stored plan with the date of the command, not with today', () => {
+    const plan = dayPlanOf([], '2026-10-13');
+
+    expect(changesOf(run(plan, triage({ addToDayPlan: '2026-10-13' })))).toEqual([
+      taskPut(triaged),
+      settingsPut(dayPlanOf([planItem('t1')], '2026-10-13')),
+    ]);
+  });
+
+  it('changes only the Task when there is no Day plan', () => {
+    expect(changesOf(run(null, triage()))).toEqual([taskPut(triaged)]);
+  });
+
+  it('changes only the Task when the stored plan is of another date', () => {
+    const plan = dayPlanOf([planItem('a')], '2026-10-13');
+
+    expect(changesOf(run(plan, triage()))).toEqual([taskPut(triaged)]);
+  });
+
+  it('changes only the Task when the plan already has it', () => {
+    const plan = dayPlanOf([planItem('t1', 5), planItem('a')]);
+
+    expect(changesOf(run(plan, triage()))).toEqual([taskPut(triaged)]);
+  });
+
+  it('still appends when the Triage changes nothing on the Task', () => {
+    expect(changesOf(run(dayPlanOf([planItem('a')]), triage(), triaged))).toEqual([
+      settingsPut(dayPlanOf([planItem('a'), planItem('t1')])),
+    ]);
+  });
+
+  it('changes nothing for a Task that is not Open', () => {
+    const closed = aTask({ id: 't1', status: TaskStatus.Done });
+
+    expect(run(dayPlanOf([]), triage(), closed)).toEqual(
+      notApplicable(NotApplicableReason.NotOpen),
+    );
+  });
+
+  it.each(['2026-02-30', '2026-13-01', '', 'today'])(
+    'rejects %j as addToDayPlan with invalid_date',
+    (addToDayPlan) => {
+      expect(run(dayPlanOf([]), triage({ addToDayPlan }))).toEqual(
+        rejected(RejectedReason.InvalidDate),
+      );
+    },
+  );
+
+  it.each([
+    [RejectedReason.InvalidEstimate, { estimateMinutes: 0 }],
+    [RejectedReason.InvalidTitle, { title: '  ' }],
+    [RejectedReason.InvalidNotes, { notes: null as unknown as string }],
+  ])('reports %s before an invalid addToDayPlan', (reason, fields) => {
+    expect(run(null, triage({ ...fields, addToDayPlan: 'x' }))).toEqual(rejected(reason));
+  });
+
+  it.each<[string, Partial<TriageTask>, Task]>([
+    ['a missing Task', { taskId: 'nope' }, inbox],
+    ['a failing expectation', { expect: { version: 9 } }, inbox],
+    ['a Done Task', {}, aTask({ id: 't1', status: TaskStatus.Done })],
+    ['an unknown Area', { areaId: 'nope' }, inbox],
+  ])('reports invalid_date before %s', (_name, fields, task) => {
+    expect(run(null, triage({ ...fields, addToDayPlan: 'x' }), task)).toEqual(
+      rejected(RejectedReason.InvalidDate),
+    );
+  });
+
+  it('leaves the plan alone without addToDayPlan', () => {
+    const { addToDayPlan: _added, ...without } = triage();
+    const plan = dayPlanOf([planItem('a')]);
+
+    expect(changesOf(run(plan, without))).toEqual([taskPut(triaged)]);
+    expect(changesOf(run(plan, without, triaged))).toEqual([]);
+  });
+});
+
+describe('the Day plan under the other Task commands', () => {
+  const task = aTask({ id: 't1', estimateMinutes: 60 });
+
+  const logged = (current: Task, remainingMinutes: number): Task => ({
+    ...current,
+    estimateMinutes: remainingMinutes,
+    version: current.version + 1,
+  });
+
+  const log = (dayPlan: DayPlan | null, current: Task, remainingMinutes: number, at = now) =>
+    logProgress(
+      aState({ tasks: [current], settings: settingsWith(dayPlan) }),
+      { _tag: CommandTag.LogProgress, taskId: current.id, remainingMinutes },
+      at,
+    );
+
+  it('adds the logged minutes to the item, after the Task put', () => {
+    const plan = dayPlanOf([planItem('a', 3), planItem('t1'), planItem('b')]);
+
+    expect(log(plan, task, 20)).toEqual({
+      _tag: TransitionResultTag.Applied,
+      changes: [
+        taskPut(logged(task, 20)),
+        settingsPut(dayPlanOf([planItem('a', 3), planItem('t1', 40), planItem('b')])),
+      ],
+    });
+  });
+
+  it('adds to the minutes already logged', () => {
+    const current = logged(task, 20);
+
+    expect(changesOf(log(dayPlanOf([planItem('t1', 40)]), current, 5))).toEqual([
+      taskPut(logged(current, 5)),
+      settingsPut(dayPlanOf([planItem('t1', 55)])),
+    ]);
+  });
+
+  it.each<[string, DayPlan | null]>([
+    ['there is no plan', null],
+    ['the Task is not in the plan', dayPlanOf([planItem('a')])],
+    ['the plan is of a past day', dayPlanOf([planItem('t1')], '2026-10-13')],
+    ['the plan is of a later day', dayPlanOf([planItem('t1')], '2026-10-15')],
+  ])('changes only the Task when %s', (_name, plan) => {
+    expect(changesOf(log(plan, task, 20))).toEqual([taskPut(logged(task, 20))]);
+  });
+
+  it('takes today from the Settings time zone, not from UTC', () => {
+    // 00:30 on 2026-10-15 in Amsterdam.
+    const lateEvening = Date.parse('2026-10-14T22:30:00.000Z');
+
+    expect(
+      changesOf(log(dayPlanOf([planItem('t1')], '2026-10-15'), task, 20, lateEvening)),
+    ).toEqual([
+      taskPut(logged(task, 20)),
+      settingsPut(dayPlanOf([planItem('t1', 40)], '2026-10-15')),
+    ]);
+    expect(changesOf(log(dayPlanOf([planItem('t1')]), task, 20, lateEvening))).toEqual([
+      taskPut(logged(task, 20)),
+    ]);
+  });
+
+  const planned = aState({
+    tasks: [task],
+    settings: settingsWith(dayPlanOf([planItem('t1')])),
+  });
+
+  describe('on a Task that is planned only because it blocks a planned one', () => {
+    const blocker = aTask({ id: 'b', estimateMinutes: 60 });
+
+    const other = aTask({ id: 'o' });
+
+    const withBlocker = aState({
+      tasks: [other, task, blocker],
+      links: [aLink('t1', 'b')],
+      settings: settingsWith(dayPlanOf([planItem('o', 5), planItem('t1')])),
+    });
+
+    it('gives it an item before the Task it blocks, and then the logged minutes', () => {
+      const result = logProgress(
+        withBlocker,
+        { _tag: CommandTag.LogProgress, taskId: 'b', remainingMinutes: 20 },
+        now,
+      );
+
+      expect(changesOf(result)).toEqual([
+        taskPut(logged(blocker, 20)),
+        settingsPut(dayPlanOf([planItem('o', 5), planItem('b', 40), planItem('t1')])),
+      ]);
+    });
+
+    it('gives it an item ahead of the Done, so it stays in the plan and its total', () => {
+      const result = completeTask(withBlocker, { _tag: CommandTag.CompleteTask, taskId: 'b' }, now);
+      const after = applyChanges(withBlocker, changesOf(result));
+
+      expect(changesOf(result)[0]).toEqual(
+        settingsPut(dayPlanOf([planItem('o', 5), planItem('b'), planItem('t1')])),
+      );
+      expect(
+        currentPlannedTasks(after, now).map((entry) => [entry.task.id, entry.minutes, entry.done]),
+      ).toEqual([
+        ['o', 35, false],
+        ['b', 60, true],
+        ['t1', 60, false],
+      ]);
+    });
+
+    it('does the same through a chain of blockers', () => {
+      const state = aState({
+        tasks: [task, blocker, other],
+        links: [aLink('t1', 'b'), aLink('b', 'o')],
+        settings: settingsWith(dayPlanOf([planItem('t1')])),
+      });
+      const result = completeTask(state, { _tag: CommandTag.CompleteTask, taskId: 'o' }, now);
+
+      expect(changesOf(result)[0]).toEqual(settingsPut(dayPlanOf([planItem('o'), planItem('t1')])));
+    });
+
+    it('leaves the plan alone for a Task that is not in it', () => {
+      const state = { ...withBlocker, links: [] };
+      const result = completeTask(state, { _tag: CommandTag.CompleteTask, taskId: 'b' }, now);
+
+      expect(changesOf(result)).toHaveLength(1);
+    });
+  });
+
+  it('is never touched by editTask, also when it changes the Estimate', () => {
+    const result = editTask(
+      planned,
+      { _tag: CommandTag.EditTask, taskId: 't1', patch: { estimateMinutes: 20 } },
+      now,
+    );
+
+    expect(changesOf(result)).toEqual([taskPut(logged(task, 20))]);
+  });
+
+  it('is never touched by completeTask', () => {
+    const result = completeTask(planned, { _tag: CommandTag.CompleteTask, taskId: 't1' }, now);
+
+    expect(taskAfter(result).status).toBe(TaskStatus.Done);
+  });
+
+  it('is never touched by dropTask', () => {
+    const result = dropTask(planned, { _tag: CommandTag.DropTask, taskId: 't1' }, now);
+
+    expect(taskAfter(result).status).toBe(TaskStatus.Dropped);
   });
 });

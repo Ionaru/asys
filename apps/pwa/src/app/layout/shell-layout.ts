@@ -19,6 +19,8 @@ import { Router, RouterOutlet } from '@angular/router';
 import { CaptureQueue } from '../core/data/capture-queue';
 import { CommandAttempts } from '../core/data/command-attempts';
 import { DataStore } from '../core/data/data-store';
+import { DayPlanDraft } from '../core/data/day-plan-draft';
+import { DayPlanSaver } from '../core/data/day-plan-saver';
 import { PauseReason, UNDO_WINDOW_MS, UndoKind, UndoWindow } from '../core/data/undo-window';
 import { Motion } from '../core/platform/motion';
 import { observeBlockSize } from '../core/platform/observe-block-size';
@@ -38,7 +40,7 @@ import { leaveMarked } from './shell-motion';
 @Component({
   selector: 'app-shell-layout',
   imports: [RouterOutlet, BottomNav, Button, QuickAdd, UndoBar],
-  providers: [CommandAttempts, CaptureQueue, UndoWindow],
+  providers: [CommandAttempts, CaptureQueue, UndoWindow, DayPlanSaver, DayPlanDraft],
   host: { '[class.shell--bare]': 'navHidden()' },
   templateUrl: './shell-layout.component.html',
   styleUrl: './shell-layout.css',

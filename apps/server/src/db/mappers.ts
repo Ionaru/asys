@@ -132,9 +132,11 @@ export const settingsToRow = (ownerId: string, value: Settings): typeof settings
   ownerId,
   timeZone: value.timeZone,
   urgencyWindowDays: value.urgencyWindowDays,
+  dayPlan: value.dayPlan,
 });
 
 export const rowToSettings = (row: typeof settings.$inferSelect): Settings => ({
   timeZone: row.timeZone,
   urgencyWindowDays: row.urgencyWindowDays,
+  dayPlan: row.dayPlan,
 });

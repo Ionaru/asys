@@ -57,6 +57,7 @@ export const createOwnerRows = (input: CreateOwnerInput) =>
       settingsToRow(ownerId, {
         timeZone: input.timeZone,
         urgencyWindowDays: DEFAULT_URGENCY_WINDOW_DAYS,
+        dayPlan: null,
       }),
     );
     yield* db

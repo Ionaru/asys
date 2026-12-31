@@ -165,7 +165,7 @@ test.describe('under reduced motion', () => {
 
     await resetPeak(page);
     await nav.getByRole('link', { name: 'Today' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: "Pick today's Tasks" })).toBeVisible();
     await expectNoMotion(page);
 
     // Each step waits only for what enters, then reads, so a leave that still runs (and its removal) is not waited out.

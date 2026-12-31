@@ -2,6 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { endUndoWindow } from './support/now.ts';
 import { areaId, captureTask, Importance, snapshot } from './support/seed.ts';
 import { addDays, dayLabel, nextDate, zonedDate } from './support/time.ts';
 
@@ -42,17 +43,6 @@ const openInbox = async (page: Page): Promise<string> => {
     .click();
   await expect(card(page)).toBeVisible();
   return weekday;
-};
-
-/** Lets the Undo window end and returns the command that carried what was held. */
-const endUndoWindow = async (page: Page): Promise<Record<string, unknown>> => {
-  // The Undo bar rises where the pointer just clicked, and a pointer inside it pauses the window.
-  await page.mouse.move(0, 0);
-  const sent = page.waitForResponse('**/v1/commands');
-  await page.clock.fastForward(5_000);
-  const response = await sent;
-  expect(response.status()).toBe(200);
-  return response.request().postDataJSON() as Record<string, unknown>;
 };
 
 test('Triage counts through a visit, refuses an unfinished card, and Undo brings a dropped card back', async ({

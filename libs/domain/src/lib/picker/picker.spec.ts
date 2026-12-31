@@ -14,7 +14,7 @@ import fc from 'fast-check';
 
 const AMS = 'Europe/Amsterdam';
 
-const SETTINGS: Settings = { timeZone: AMS, urgencyWindowDays: 2 };
+const SETTINGS: Settings = { timeZone: AMS, urgencyWindowDays: 2, dayPlan: null };
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -227,7 +227,7 @@ describe('pick ranking across the Urgency window', () => {
       due: { date: '2026-10-19', time: '12:00' },
       createdAt: 2,
     });
-    const settings: Settings = { timeZone: AMS, urgencyWindowDays };
+    const settings: Settings = { timeZone: AMS, urgencyWindowDays, dayPlan: null };
     expect(ids(pick([high, low], [], [], settings, NOW).ranked)).toEqual(expected);
   });
 
@@ -286,7 +286,7 @@ describe('pick ranking order', () => {
             ? [aLink(blocked.id, blocker.id)]
             : [];
         });
-        const settings: Settings = { timeZone: AMS, urgencyWindowDays };
+        const settings: Settings = { timeZone: AMS, urgencyWindowDays, dayPlan: null };
         const deadlines = deadlineIndex(tasks, links, AMS);
         const keys = (task: Task) => ({
           overdue: isOverdue(task, NOW, AMS) ? 0 : 1,
@@ -733,7 +733,7 @@ describe('pick Current Area', () => {
 
   it('does not convert now for the Area test when currentAreaIds is given', () => {
     const w = aTask({ id: 'w', areaId: 'work' });
-    const bad = { timeZone: 'Mars/Olympus', urgencyWindowDays: 2 };
+    const bad = { timeZone: 'Mars/Olympus', urgencyWindowDays: 2, dayPlan: null };
     expect(ids(pick([w], [], areas, bad, SATURDAY, ['work']).ranked)).toEqual(['w']);
     expect(() => pick([w], [], areas, bad, SATURDAY)).toThrow(
       new RangeError('Invalid time zone: Mars/Olympus'),

@@ -72,6 +72,7 @@ layer(appDatabase())('createOwner', (it) => {
       assert.deepStrictEqual(rowToSettings(rows.settings[0]), {
         timeZone: 'Europe/Amsterdam',
         urgencyWindowDays: 2,
+        dayPlan: null,
       });
 
       const seeded = rows.areas.map(rowToArea).toSorted((a, b) => a.name.localeCompare(b.name));

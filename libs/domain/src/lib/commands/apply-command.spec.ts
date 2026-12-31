@@ -6,6 +6,7 @@ import { PERSONAL_ACTIVE_HOURS } from '../area';
 import { applyCommand } from './apply-command';
 import { addBlocker, removeBlocker } from './blocker-commands';
 import { createArea, updateArea } from './area-commands';
+import { setDayPlan } from './day-plan-commands';
 import {
   type Command,
   type DomainState,
@@ -91,11 +92,16 @@ const table: readonly (readonly [
     { _tag: CommandTag.ResolveReviewItem, reviewItemId: 'r1' },
     resolveReviewItem,
   ],
+  [
+    'SetDayPlan',
+    { _tag: CommandTag.SetDayPlan, date: '2026-10-14', minutes: 60, taskIds: ['A'] },
+    setDayPlan,
+  ],
 ];
 
 describe('applyCommand', () => {
-  it('covers all 13 command tags', () => {
-    expect(new Set(table.map(([tag]) => tag)).size).toBe(13);
+  it('covers all 14 command tags', () => {
+    expect(new Set(table.map(([tag]) => tag)).size).toBe(14);
   });
 
   it.each(table)('dispatches %s to its transition', (_tag, command, transition) => {

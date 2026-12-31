@@ -103,6 +103,9 @@ const upgradeData = (entity: ChangeEntity, data: unknown): unknown => {
     }
   }
 
+  // Settings entries from before Settings.dayPlan, or from a rollback, have no `dayPlan` key.
+  if (entity === ChangeEntity.Settings && !('dayPlan' in data)) return { ...data, dayPlan: null };
+
   return data;
 };
 

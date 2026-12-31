@@ -6,6 +6,7 @@ import {
   Importance,
   RULES_VERSION,
   TaskStatus,
+  toLocalDateTime,
   TransitionResultTag,
 } from '@asys/domain';
 import { assert, layer } from '@effect/vitest';
@@ -608,6 +609,77 @@ layer(appDatabase(), { excludeTestServices: true })('data endpoints', (it) => {
   );
 
   it.effect(
+    'stores a Day plan that the snapshot and the changes hold, without the Task of another owner',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const other = yield* signedUp;
+        const foreign = yield* captured(other.http, other.cookie);
+        const taskId = yield* captured(http, cookie);
+        // The owner signed up in Europe/Amsterdam, and the server runs on the real clock.
+        const date = toLocalDateTime(Date.now(), 'Europe/Amsterdam').date;
+
+        yield* command(http, cookie, {
+          _tag: 'SetDayPlan',
+          idempotencyKey: randomUUID(),
+          date,
+          minutes: 60,
+          taskIds: [foreign, taskId],
+        });
+
+        const dayPlan = { date, minutes: 60, items: [{ taskId, loggedMinutes: 0 }] };
+        const snapshot = yield* snapshotOf(http, cookie);
+        assert.deepStrictEqual(snapshot.settings, {
+          timeZone: 'Europe/Amsterdam',
+          urgencyWindowDays: 2,
+          dayPlan,
+        });
+        const reply = yield* http.send('/v1/changes?after=1', { cookie });
+        assert.strictEqual(reply.status, 200);
+        const { entries } = reply.json as { entries: ReadonlyArray<unknown> };
+        assert.deepStrictEqual(entries, [
+          {
+            seq: 2,
+            entity: ChangeEntity.Settings,
+            op: 'put',
+            after: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan },
+          },
+        ]);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
+    'answers 422 invalid_day_plan for 0 minutes and 400 for a malformed date',
+    () =>
+      Effect.gen(function* () {
+        const { http, cookie } = yield* signedUp;
+        const setDayPlan = (date: string, minutes: number) => ({
+          _tag: 'SetDayPlan',
+          idempotencyKey: randomUUID(),
+          date,
+          minutes,
+          taskIds: [],
+        });
+        const today = toLocalDateTime(Date.now(), 'Europe/Amsterdam').date;
+
+        const noTime = yield* http.send('/v1/commands', { cookie, body: setDayPlan(today, 0) });
+        assert.strictEqual(noTime.status, 422);
+        assert.deepStrictEqual(noTime.json, {
+          _tag: 'CommandRejected',
+          reason: 'invalid_day_plan',
+        });
+
+        const malformed = yield* http.send('/v1/commands', {
+          cookie,
+          body: setDayPlan('2026-02-30', 60),
+        });
+        assert.strictEqual(malformed.status, 400);
+      }),
+    TIMEOUT,
+  );
+
+  it.effect(
     'serves the meta document with the rules version and the settings',
     () =>
       Effect.gen(function* () {
@@ -620,7 +692,7 @@ layer(appDatabase(), { excludeTestServices: true })('data endpoints', (it) => {
         assert.deepStrictEqual(reply.json, {
           rulesVersion: RULES_VERSION,
           apiVersion: API_VERSION,
-          settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2 },
+          settings: { timeZone: 'Europe/Amsterdam', urgencyWindowDays: 2, dayPlan: null },
         });
         assert.strictEqual(API_VERSION, 1);
       }),

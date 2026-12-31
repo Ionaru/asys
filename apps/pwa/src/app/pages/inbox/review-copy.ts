@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { CommandTag, type DomainState, NotApplicableReason, type ReviewItem } from '@asys/domain';
+import {
+  CommandTag,
+  type DomainState,
+  NotApplicableReason,
+  type ReviewItem,
+  TaskStatus,
+} from '@asys/domain';
 
 /** What a Review item says, and the Task it can open. */
 export interface ReviewCopy {
@@ -88,5 +94,7 @@ export const reviewCopy = (item: ReviewItem, state: DomainState): ReviewCopy => 
     return FALLBACK;
   }
 
-  return { question, reason: reasonLine, taskId: task === undefined ? null : taskId };
+  const canOpen = task !== undefined && task.status !== TaskStatus.Done;
+
+  return { question, reason: reasonLine, taskId: canOpen ? taskId : null };
 };

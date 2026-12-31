@@ -53,6 +53,7 @@ const AREAS = seedAreas({ workId: 'work', personalId: 'personal' });
 const settings = (timeZone: string, urgencyWindowDays = 2): Settings => ({
   timeZone,
   urgencyWindowDays,
+  dayPlan: null,
 });
 
 const thrown = (run: () => unknown): unknown => {

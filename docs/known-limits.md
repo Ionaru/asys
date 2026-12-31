@@ -91,9 +91,24 @@ These four are also in ADR 0006's consequences.
 - With a mouse, Triage and Drop leave the pointer where the Undo bar appears, so the window waits until the pointer leaves it. Touch has no such pause.
 - Open in the editor sends only what the person changed. The Area the card proposes from the Current Area is not saved, so a Task without an Area opens in the editor with No Area although the card showed one.
 
+### The Day plan
+
+- It is stored in `settings.day_plan` and synced as a Settings change, not as a table and a change entity of its own: the release before it answers 500 on `/v1/changes` for an entity it does not know, and an old PWA cannot apply one. Both ignore an extra key in Settings.
+- The whole plan is written each time and the last write wins, so two devices that change it within one poll of each other can undo each other's change. Done Tasks are kept either way.
+- Picks made before Start the day live in memory, on that device only; a reload proposes afresh.
+- A PWA from before rules 0.10.0 keeps Now's own ranking until it is reloaded. After a rollback a new PWA still cached on a device cannot save a Day plan, and a Settings change written by the previous release hides the plan on a device that syncs through it until its next snapshot, at the latest on its next launch.
+- A Task moved to a later day, or blocked by one that cannot be done today, leaves the plan without a message. It comes back if it can be done today again, unless the plan was changed in between.
+- A save that waits for a held Triage is not sent again with keepalive when the app is closed in that moment, so that one change can be lost.
+- On a slow connection two orders can go wrong while a save is still on its way: a Task triaged with Add to today can be taken out again by a plan change made before it, and a plan change sent as the app is hidden can be overtaken by the one before it.
+- A Done that finishes the day, undone from another screen and made again before Now shows, is not celebrated a second time.
+- The finish of one Area shows only on Now, so a Done from the Task editor opened on Today passes it by unless Now is opened within the Undo window.
+- When the server refuses the Done that finished the day, the vibration and the animation have already played.
+
 ## Open checks on the phone
 
 These need the installed PWA on an Android phone. Record each outcome in a docs-only commit: a check that passes leaves this list, and one that fails becomes a known limit or later work.
+- **The Day plan.** Dragging by the grip follows the finger, scrolls the list near the edges of the screen and never starts the page's own scroll or the back gesture; a drag that starts on the title scrolls. The drop settles without a jump. The rows wrap, and the arrow buttons are easy to hit. TalkBack reads the grip as a button, and the arrow button and the announcement are enough to plan a day without dragging.
+- **The finish.** The vibration (`HAPTIC_CELEBRATION_MS`) feels like a reward and not like an error, and the animation holds 60 fps.
 - **Quick add.** A tap on Add keeps the keyboard up through its `mousedown` `preventDefault()`; if not, refocus synchronously in the click handler. Gboard shows a send key for `enterkeyhint="send"`, and several captures in a row by that key alone keep the keyboard up.
 - **One-line fields.** Since 2026-10-18 quick add, the share screen's Title, Find a Task, an Area's name, a new passkey's name, Log progress and the Estimate's Other minutes are one-row textareas (`components/atoms/input/single-line.ts`), because Chrome on Android shows its passwords, cards and addresses bar above the keyboard on every text input, whatever its `autocomplete`, and never on a textarea (the Task editor's Title and Notes show none). The sign-up Name and the Recovery code stay text inputs, where autofill helps. Check that the bar stays away from the others, and whether Gboard shows its return key on the free text ones in place of send or Go; either key does what Enter did. The two minutes fields ask for a number keypad, which Chrome does not mark multi-line, so their key should not change.
 - **The capture flight.** Whether the Inbox tab is inside `visualViewport` while the keyboard is up (if it never is, the flight runs only with the keyboard down), and whether the badge's lag after the flight is noticeable.
@@ -124,6 +139,7 @@ The design-system note from the Done work goes into the design system artifact o
 - For the Current Area: syncing the pick across devices (a Command and a Settings field), dated exceptions such as holidays through slice 2's calendar import, "copy to days" in the Area editor, and the order between an Area's palette and the User's once the appearance settings exist.
 - Shared CSS, second phase (the first was pull request #27): a shared legend, the segmented and Estimate chip buttons, and a common base for the importance label and the status badge. Unified legends give the date-spec and Area editor legends `padding: 0` and a `space-2` margin, a visible change, so it needs a go-ahead.
 - The Task editor's rows paint no line between them, because the ChoiceRow and DateField hosts are inline elements. The Triage card's rows set their hosts to `display: block` (`triage-card.css`); the editor's rows need the same.
+- For the Day plan: its time from the day's Gaps once Slice 2 has them, Area icons on the rows (issue 61), and Add to today in the Task editor.
 - GapSummary and GapBand come with the Gap rule and the screens that show it in slice 2. Building them earlier would leave unused code (decided 2026-10-26).
 - The pickers on SegmentedControl's Wrap, Grid and Track layouts (only Wrap and Fill exist today): the Estimate chips and ruler, DatePicker's quick days and TimePicker, which place their Segments themselves.
 - Segment's `now` form and its VoiceLabel, once Voice is built.

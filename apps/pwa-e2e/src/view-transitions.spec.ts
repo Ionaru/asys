@@ -169,7 +169,7 @@ test('switches tabs with a fade-through and keeps the mark above the nav', async
   const nav = page.getByRole('navigation', { name: 'Primary' });
   const steps = [
     { link: 'Inbox', heading: 'Inbox', kind: 'tab-forward' },
-    { link: 'Today', heading: 'Today', kind: 'tab-back' },
+    { link: 'Today', heading: "Pick today's Tasks", kind: 'tab-back' },
     { link: 'Now', heading: 'Now', kind: 'tab-back' },
   ];
   const records: TransitionRecord[] = [];

@@ -69,8 +69,8 @@ const body = (ownerId: string, request: CommandRequest) =>
     }
 
     const command = toDomainCommand(request);
-    const state = yield* loadState(ownerId, command);
     const now = yield* Clock.currentTimeMillis;
+    const state = yield* loadState(ownerId, command, now);
     const result = applyCommand(state, command, now);
 
     let commandResult: CommandResult;
